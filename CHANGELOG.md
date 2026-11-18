@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: a Random (dice) button next to the Map Editor's Metatiles / Templates buttons, usable with the Templates palette only. With it on, a template is not stamped whole: Brush, Fill and 'Fill selection' put one random cell of the selected template into each map cell. Every template cell has the same chance, so a template with 3 grass cells and 1 dirt cell paints grass 3 times as often; an empty template cell leaves the map cell as it is, for sparse scatter. During one drag each cell is rolled once. With it off, templates stamp whole as before.
+
 ## v0.8.0 (2026-11-14)
 
 - Fixed: a click outside an open right-click menu went on into whatever lay under the cursor, and if that was another list, the whole window stopped responding to the mouse (clicks, wheel, checkboxes, buttons) except that one list, until the window title bar was clicked. In the Metatile Editor: right-click a metatile, then click a tile in the palette. The click that closes a right-click menu now only closes it, as in other Windows programs, in every window of the app.

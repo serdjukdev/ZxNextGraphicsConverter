@@ -368,8 +368,8 @@ public partial class MapEditorWindow : Window
 
         // Stamping a template is click-only, same reasoning as Sprite placement (see the MouseMove handler's
         // own comment on this): never enters the drag-paint flow below, so a drag across the canvas can't
-        // repeat-stamp it once per cell crossed.
-        if (vm.IsGridLayerActive && vm.SelectedPaletteTemplate is not null && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        // repeat-stamp it once per cell crossed. Random on: the template paints cell by cell like a metatile.
+        if (vm.IsGridLayerActive && vm.SelectedPaletteTemplate is not null && !vm.IsRandomPaintEffective && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             vm.StampTemplateAt(pixelX, pixelY);
             UpdateHoverHighlight(vm, pixelX, pixelY);
@@ -804,7 +804,7 @@ public partial class MapEditorWindow : Window
 
         // Template stamp ghost: the footprint that will be written on click, same "shown whenever ready,
         // Ctrl bypasses to the erase preview instead" shape as the sprite-placement preview above.
-        if (vm.IsGridLayerActive && vm.SelectedPaletteTemplate is not null && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        if (vm.IsGridLayerActive && vm.SelectedPaletteTemplate is not null && !vm.IsRandomPaintEffective && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
         {
             var template = vm.SelectedPaletteTemplate.Template;
             var map = vm.SelectedMap.Map;

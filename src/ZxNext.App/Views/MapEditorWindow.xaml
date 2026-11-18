@@ -182,10 +182,19 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="0,0,0,4">
-                        <ToggleButton Content="Metatiles" IsChecked="{Binding ShowMetatilePalette, Mode=OneWay}" Click="ShowMetatilesPalette_OnClick" Margin="0,0,2,0" />
-                        <ToggleButton Content="Templates" IsChecked="{Binding ShowTemplatePalette, Mode=OneWay}" Click="ShowTemplatesPalette_OnClick" Margin="2,0,0,0" />
-                    </UniformGrid>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ToggleButton Grid.Column="0" Content="Metatiles" IsChecked="{Binding ShowMetatilePalette, Mode=OneWay}" Click="ShowMetatilesPalette_OnClick" Margin="0,0,2,0" />
+                        <ToggleButton Grid.Column="1" Content="Templates" IsChecked="{Binding ShowTemplatePalette, Mode=OneWay}" Click="ShowTemplatesPalette_OnClick" Margin="2,0,2,0" />
+                        <ToggleButton Grid.Column="2" Content="&#9861;" FontSize="14" MinWidth="26" Padding="2,0"
+                                      IsChecked="{Binding IsRandomPaintActive}" IsEnabled="{Binding ShowTemplatePalette}"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="Random (Templates only): Brush and Fill put one random cell of the selected template into each map cell. A metatile in more cells of the template comes up more often. Empty template cells leave the map as it is." />
+                    </Grid>
 
                     <TextBlock DockPanel.Dock="Top" FontSize="11" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                                Visibility="{Binding ShowTemplatePalette, Converter={StaticResource BoolToVis}}"

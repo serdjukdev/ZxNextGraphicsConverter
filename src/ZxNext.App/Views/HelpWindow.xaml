@@ -338,6 +338,9 @@
                         <TextBlock Style="{StaticResource TermStyle}" Text="'Metatiles' / 'Templates' toggle" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="Switches the side palette between individual metatiles and saved Templates, on a grid layer only. A Template only ever appears while its own Kind (Tilemap or 8bpp) and the open map's metatile size match, so it can never be picked for the wrong layer." />
 
+                        <TextBlock Style="{StaticResource TermStyle}" Text="Random (dice) button" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="Works only with the Templates palette. With it on, a template is no longer stamped whole: Brush, Fill and 'Fill selection' put one random cell of the template into each map cell. Every template cell has the same chance, so a template with 3 grass cells and 1 dirt cell paints grass 3 times as often. An empty template cell leaves that map cell as it is, which gives sparse scatter. During one drag each cell is rolled once. Ctrl still erases." />
+
                         <TextBlock Style="{StaticResource TermStyle}" Text="'Save as Template...' button" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="Enabled whenever there is an active grid selection (make one with the Select tool). Opens a small dialog to name the block, then stores it as a new Template: graphics only, no map objects. Stored project-wide, so the same Template can be stamped onto any map that shares its Kind and metatile size. Not undoable (same as deleting a map)." />
 

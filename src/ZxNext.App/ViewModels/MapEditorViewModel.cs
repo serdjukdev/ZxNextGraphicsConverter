@@ -82,6 +82,8 @@ public partial class MapEditorViewModel : ObservableObject
     private readonly Dictionary<int, byte> _strokeOriginalAttributes = new();
     private readonly List<SpritePlacement> _strokeRemovedSprites = new();
     private bool _strokeChangedAnything;
+    /// <summary>Cells already rolled by Random paint this stroke: each cell gets one roll per stroke.</summary>
+    private readonly HashSet<int> _strokeRolledCells = new();
 
     /// <summary>Set true by a successful Create/Delete/paint/erase/undo/visibility toggle/reorder — read once by the caller (MainWindow) after the dialog closes, to decide whether to mark the project as having unsaved changes.</summary>
     public bool HasChanges { get; private set; }
@@ -119,6 +121,7 @@ public partial class MapEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HasSelection))]
     [NotifyPropertyChangedFor(nameof(CanFillSelection))]
     [NotifyPropertyChangedFor(nameof(CanSaveSelectionAsTemplate))]
+    [NotifyPropertyChangedFor(nameof(IsRandomPaintEffective))]
     [NotifyPropertyChangedFor(nameof(CanvasHintText))]
     [NotifyPropertyChangedFor(nameof(CanvasHintForeground))]
     private MapLayerKind activeLayer = MapLayerKind.Tilemap;
@@ -149,6 +152,8 @@ public partial class MapEditorViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPaintReady))]
     [NotifyPropertyChangedFor(nameof(HasSelectedTemplate))]
+    [NotifyPropertyChangedFor(nameof(CanFillSelection))]
+    [NotifyPropertyChangedFor(nameof(IsRandomPaintEffective))]
     [NotifyPropertyChangedFor(nameof(CanvasHintText))]
     [NotifyPropertyChangedFor(nameof(CanvasHintForeground))]
     private MapTemplateListItemViewModel? selectedPaletteTemplate;
@@ -158,7 +163,20 @@ public partial class MapEditorViewModel : ObservableObject
     /// <summary>Toggles which of the two grid-layer palettes (Metatiles/Templates) is visible: plain UI state, not persisted, matching <see cref="IsGridVisible"/>'s own shape.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowMetatilePalette))]
+    [NotifyPropertyChangedFor(nameof(CanFillSelection))]
+    [NotifyPropertyChangedFor(nameof(IsRandomPaintEffective))]
+    [NotifyPropertyChangedFor(nameof(CanvasHintText))]
     private bool showTemplatePalette;
+
+    /// <summary>Random button (Templates palette only). Not persisted.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFillSelection))]
+    [NotifyPropertyChangedFor(nameof(IsRandomPaintEffective))]
+    [NotifyPropertyChangedFor(nameof(CanvasHintText))]
+    private bool isRandomPaintActive;
+
+    /// <summary>True when Brush/Fill put one random cell of the selected template per map cell instead of stamping it.</summary>
+    public bool IsRandomPaintEffective => IsRandomPaintActive && ShowTemplatePalette && IsGridLayerActive && SelectedPaletteTemplate is not null;
 
     public bool ShowMetatilePalette => !ShowTemplatePalette;
 
@@ -245,7 +263,7 @@ public partial class MapEditorViewModel : ObservableObject
 
     public bool HasSelection => IsGridLayerActive ? GridSelection is not null : SelectedSprites.Count > 0;
 
-    public bool CanFillSelection => IsGridLayerActive && GridSelection is not null && SelectedPaletteMetatile is not null;
+    public bool CanFillSelection => IsGridLayerActive && GridSelection is not null && (SelectedPaletteMetatile is not null || IsRandomPaintEffective);
 
     public bool CanSaveSelectionAsTemplate => IsGridLayerActive && GridSelection is not null;
 
@@ -261,6 +279,7 @@ public partial class MapEditorViewModel : ObservableObject
                 ? "Select: drag inside the selection to move it (hold Shift when letting go to copy), drag elsewhere for a new one."
                 : "Select: drag on the canvas to select an area.";
             if (HasSelection) return "Selection active: the Delete key or the button below clears its contents.";
+            if (IsRandomPaintEffective) return "Random: click or drag to paint, each cell gets one random cell of the template. Empty template cells leave the map as it is.";
             if (IsPaintReady) return IsGridLayerActive ? "Ready — click or drag on the canvas to paint." : "Ready — click on the canvas to place it.";
             return IsGridLayerActive ? "Pick something below, then click or drag on the canvas." : "Pick something below, then click on the canvas.";
         }
@@ -646,6 +665,8 @@ public partial class MapEditorViewModel : ObservableObject
     partial void OnSelectedPaletteTemplateChanged(MapTemplateListItemViewModel? value)
     {
         if (value is not null) SelectedPaletteMetatile = null;
+        // Same refill-on-pick as a metatile, when the template paints at random.
+        if (value is not null && IsRandomPaintEffective && IsFillToolActive && GridSelection is not null) FillGridSelection(erase: false);
     }
 
     /// <summary>Refreshes the type popup's source list — call after Object Types are added/renamed/deleted via the management dialog, since that dialog mutates <see cref="ProjectState.ObjectTypes"/> directly without this ViewModel otherwise noticing.</summary>
@@ -1048,7 +1069,22 @@ public partial class MapEditorViewModel : ObservableObject
         _strokeOriginalCellValues.Clear();
         _strokeOriginalAttributes.Clear();
         _strokeRemovedSprites.Clear();
+        _strokeRolledCells.Clear();
         _strokeChangedAnything = false;
+    }
+
+    /// <summary>
+    /// Random paint. In: whether the target is a 1x1 Tilemap. Out: false if the roll hit an empty (blank)
+    /// template cell, the map cell is then left as it is; otherwise the rolled cell's value and attribute.
+    /// Every template cell has the same chance, so a metatile in 3 cells comes up 3 times as often.
+    /// </summary>
+    private bool TryRollTemplateCell(bool isTileMode, out byte value, out byte attribute)
+    {
+        var template = SelectedPaletteTemplate!.Template;
+        var pick = Random.Shared.Next(template.MetatileIndices.Length);
+        value = template.MetatileIndices[pick];
+        attribute = isTileMode ? template.CellAttributes?[pick] ?? 0 : (byte)0;
+        return value != BlankValueFor(template.Kind, template.GridSize);
     }
 
     /// <summary>Sprite under a given map-canvas pixel position, or null — shared by the erase hit-test below and by the View's hover-highlight (drawn while the Erase tool or Ctrl is active over the Sprite layer).</summary>
@@ -1163,18 +1199,26 @@ public partial class MapEditorViewModel : ObservableObject
         var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;
 
         byte newValue;
-        if (!forceErase)
+        byte newAttr;
+        if (forceErase)
         {
-            if (SelectedPaletteMetatile is null) return;
-            newValue = (byte)SelectedPaletteMetatile.Metatile.SortIndex;
+            newValue = BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize);
+            newAttr = 0;
+        }
+        else if (IsRandomPaintEffective)
+        {
+            if (!_strokeRolledCells.Add(index)) return; // already rolled this stroke
+            if (!TryRollTemplateCell(isTileMode, out newValue, out newAttr)) return;
         }
         else
         {
-            newValue = BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize);
+            if (SelectedPaletteMetatile is null) return;
+            newValue = (byte)SelectedPaletteMetatile.Metatile.SortIndex;
+            newAttr = isTileMode ? ResolvePaintAttributeByte() : (byte)0;
         }
 
         SetGridCell(layer, index, newValue);
-        if (isTileMode) SetCellAttribute(layer, index, forceErase ? (byte)0 : ResolvePaintAttributeByte());
+        if (isTileMode) SetCellAttribute(layer, index, newAttr);
 
         RenderPreviewRegion(new Int32Rect(col * cellPixelSize, row * cellPixelSize, cellPixelSize, cellPixelSize));
     }
@@ -1332,16 +1376,17 @@ public partial class MapEditorViewModel : ObservableObject
         if (GridSelection is { } selection && !selection.Contains(startCol, startRow)) ClearSelection();
         var bounds = GridSelection ?? new CellRect(0, 0, map.Width - 1, map.Height - 1);
 
-        byte newValue;
+        var random = !erase && IsRandomPaintEffective;
+        byte newValue = 0;
         if (erase)
         {
             newValue = BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize);
         }
-        else
+        else if (!random)
         {
             if (SelectedPaletteMetatile is null)
             {
-                StatusText = "Fill paints with a metatile: pick one in the Metatiles palette first.";
+                StatusText = "Fill paints with a metatile: pick one in the Metatiles palette first, or a template with Random on.";
                 IsStatusError = true;
                 return;
             }
@@ -1350,12 +1395,12 @@ public partial class MapEditorViewModel : ObservableObject
 
         var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
         var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;
-        var newAttr = isTileMode && !erase ? ResolvePaintAttributeByte() : (byte)0;
+        var newAttr = isTileMode && !erase && !random ? ResolvePaintAttributeByte() : (byte)0;
 
         var startIndex = startRow * map.Width + startCol;
         var oldValue = layer.MetatileIndices[startIndex];
         var oldAttr = isTileMode ? layer.CellAttributes[startIndex] : (byte)0;
-        if (oldValue == newValue && oldAttr == newAttr) return; // already that: nothing to fill
+        if (!random && oldValue == newValue && oldAttr == newAttr) return; // already that: nothing to fill
 
         var visited = new bool[map.Width * map.Height];
         var pending = new Stack<int>();
@@ -1369,8 +1414,16 @@ public partial class MapEditorViewModel : ObservableObject
             var index = pending.Pop();
             var col = index % map.Width;
             var row = index / map.Width;
-            SetGridCell(layer, index, newValue);
-            if (isTileMode) SetCellAttribute(layer, index, newAttr);
+            if (!random)
+            {
+                SetGridCell(layer, index, newValue);
+                if (isTileMode) SetCellAttribute(layer, index, newAttr);
+            }
+            else if (TryRollTemplateCell(isTileMode, out var rolledValue, out var rolledAttr))
+            {
+                SetGridCell(layer, index, rolledValue);
+                if (isTileMode) SetCellAttribute(layer, index, rolledAttr);
+            }
             minCol = Math.Min(minCol, col); maxCol = Math.Max(maxCol, col);
             minRow = Math.Min(minRow, row); maxRow = Math.Max(maxRow, row);
 
@@ -1911,14 +1964,15 @@ public partial class MapEditorViewModel : ObservableObject
     public void FillGridSelection(bool erase)
     {
         if (!IsGridLayerActive || SelectedMap is null || GridSelection is not { } rect) return;
-        if (!erase && SelectedPaletteMetatile is null) return;
+        var random = !erase && IsRandomPaintEffective;
+        if (!erase && !random && SelectedPaletteMetatile is null) return;
         var map = SelectedMap.Map;
         var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
         var newValue = erase
             ? BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize)
-            : (byte)SelectedPaletteMetatile!.Metatile.SortIndex;
+            : random ? (byte)0 : (byte)SelectedPaletteMetatile!.Metatile.SortIndex;
         var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;
-        var newAttr = isTileMode && !erase ? ResolvePaintAttributeByte() : (byte)0;
+        var newAttr = isTileMode && !erase && !random ? ResolvePaintAttributeByte() : (byte)0;
         var cellPixelSize = map.MetatileGridSize * 8;
 
         BeginStroke();
@@ -1927,8 +1981,11 @@ public partial class MapEditorViewModel : ObservableObject
             for (var col = rect.Col0; col <= rect.Col1; col++)
             {
                 var index = row * map.Width + col;
-                SetGridCell(layer, index, newValue);
-                if (isTileMode) SetCellAttribute(layer, index, newAttr);
+                var value = newValue;
+                var attr = newAttr;
+                if (random && !TryRollTemplateCell(isTileMode, out value, out attr)) continue; // empty roll: leave the cell
+                SetGridCell(layer, index, value);
+                if (isTileMode) SetCellAttribute(layer, index, attr);
             }
         }
         RenderPreviewRegion(new Int32Rect(rect.Col0 * cellPixelSize, rect.Row0 * cellPixelSize, rect.Width * cellPixelSize, rect.Height * cellPixelSize));

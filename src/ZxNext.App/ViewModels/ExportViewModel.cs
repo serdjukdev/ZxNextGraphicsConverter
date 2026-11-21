@@ -138,7 +138,7 @@ public partial class ExportViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanExport))]
-    private string outputDirectory = AppSettingsStore.Load().LastExportDirectory ?? "";
+    private string outputDirectory = ""; // set by the caller from the project's own export folder
 
     /// <summary>Requires at least one row still checked (<see cref="ExportFolderRowViewModel.IsIncluded"/>) in addition to the existing output-directory requirement — unchecking every row leaves nothing to write.</summary>
     public bool CanExport => !string.IsNullOrWhiteSpace(OutputDirectory) && Folders.Any(f => f.IsIncluded);

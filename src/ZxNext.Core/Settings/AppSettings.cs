@@ -15,7 +15,6 @@ public class AppSettings
 {
     public string? LastImportDirectory { get; set; }
     public string? LastProjectDirectory { get; set; }
-    public string? LastExportDirectory { get; set; }
 
     public double? WindowWidth { get; set; }
     public double? WindowHeight { get; set; }

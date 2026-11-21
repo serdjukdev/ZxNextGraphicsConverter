@@ -53,6 +53,9 @@ public class ProjectState
     /// <summary>Off: each map layer exports only the metatiles it places. On: every metatile of the layer's kind, numbered by project order.</summary>
     public bool ExportAllMetatiles { get; set; }
 
+    /// <summary>Last export folder of this project file. Null: not chosen yet, or the file is a copy (see ProjectService.Load).</summary>
+    public string? ExportDirectory { get; set; }
+
     /// <summary>Project-wide list of user-defined map-object categories (e.g. "portal", "character"). See <see cref="ObjectType"/> for why this is project-wide rather than per-map.</summary>
     public List<ObjectType> ObjectTypes { get; } = [];
 

@@ -491,7 +491,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        var vm = new ExportViewModel(initialResults, _viewModel.RecomputeExportRow, _viewModel.GetUntypedObjects());
+        var vm = new ExportViewModel(initialResults, _viewModel.RecomputeExportRow, _viewModel.GetUntypedObjects())
+        {
+            OutputDirectory = _viewModel.Project.ExportDirectory ?? ""
+        };
         var dialog = new ExportWindow { DataContext = vm, Owner = this };
         if (dialog.ShowDialog() != true) return;
 
@@ -520,9 +523,11 @@ public partial class MainWindow : Window
         try
         {
             await _viewModel.WriteExportAsync(results, vm.OutputDirectory);
-            var settings = AppSettingsStore.Load();
-            settings.LastExportDirectory = vm.OutputDirectory;
-            AppSettingsStore.Save(settings);
+            if (_viewModel.Project.ExportDirectory != vm.OutputDirectory)
+            {
+                _viewModel.Project.ExportDirectory = vm.OutputDirectory;
+                _viewModel.HasUnsavedChanges = true; // the folder is saved in the project file
+            }
             MessageBox.Show(
                 $"Exported {results.Count} folder(s) to:\n{vm.OutputDirectory}",
                 "Export complete", MessageBoxButton.OK, MessageBoxImage.Information);

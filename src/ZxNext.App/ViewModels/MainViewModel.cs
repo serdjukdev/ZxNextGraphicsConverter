@@ -2018,9 +2018,20 @@ public partial class MainViewModel : ObservableObject
         if (loadSucceeded && _project.MetatileGridSize is null) MetatileGridSizeNeeded?.Invoke();
     }
 
+    /// <summary>In: target path. Save As to another file is a copy: the copy must not export over the original's folder.</summary>
+    private void ForgetExportFolderOnSaveAs(string path)
+    {
+        if (CurrentProjectPath is { } current
+            && !string.Equals(Path.GetFullPath(current), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+        {
+            _project.ExportDirectory = null;
+        }
+    }
+
     /// <summary>Explicit user-triggered save (Save / Save As), wrapped with a busy indicator since a project with many images can take a moment to write. The plain synchronous <see cref="SaveTo"/> below stays for internal call sites (New Project, the unsaved-changes discard prompt) where a project is either always empty or the operation is a rare "confirm before quitting" gate not worth the extra async plumbing.</summary>
     public async Task SaveToAsync(string path)
     {
+        ForgetExportFolderOnSaveAs(path);
         await RunBusyAsync("Saving project...", async _ =>
         {
             try
@@ -2044,6 +2055,7 @@ public partial class MainViewModel : ObservableObject
 
     public void SaveTo(string path)
     {
+        ForgetExportFolderOnSaveAs(path);
         try
         {
             ProjectService.Save(_project, path);

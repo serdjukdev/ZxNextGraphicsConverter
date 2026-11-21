@@ -37,7 +37,9 @@ public static class ProjectService
             Sprite4BppBank = ToDto(project.Sprite4BppBank),
             Tile4BppBank = ToDto(project.Tile4BppBank),
             MetatileGridSize = project.MetatileGridSize,
-            ExportAllMetatiles = project.ExportAllMetatiles ? true : null
+            ExportAllMetatiles = project.ExportAllMetatiles ? true : null,
+            ExportDirectory = project.ExportDirectory,
+            ExportDirectoryProjectPath = project.ExportDirectory is null ? null : Path.GetFullPath(filePath)
         };
 
         // Build into a temp file first, then swap it into place, so a failed/interrupted save
@@ -459,6 +461,12 @@ public static class ProjectService
         // pre-lock build, this picks the majority rather than failing to load), leaving it null (still
         // unlocked) only for a project with neither yet.
         project.ExportAllMetatiles = dto.ExportAllMetatiles ?? false;
+
+        // A copy of the file keeps the original's folder in its json; dropping it stops the copy overwriting the original's export.
+        project.ExportDirectory = dto.ExportDirectory is not null
+            && string.Equals(dto.ExportDirectoryProjectPath, Path.GetFullPath(filePath), StringComparison.OrdinalIgnoreCase)
+                ? dto.ExportDirectory
+                : null;
 
         project.MetatileGridSize = dto.MetatileGridSize ??
             project.Metatiles.Select(m => m.GridSize)

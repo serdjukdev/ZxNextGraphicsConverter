@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: each project now remembers its own export folder, saved in the project file, instead of one last folder shared by all projects. A project file copied or renamed in Explorer, or written with Save As, starts with an empty export folder, so a copy made to build other levels can't export over the original's files. Older projects ask for the folder once, on their first export.
+
 - Added: Stretch levels, in the Re-quantize dialog (one asset, a folder or a selection) under Dithering, and as a default for new imports in Settings. Before matching Next colours it stretches the source image's brightness range to the full 0-255, measured over the whole source image so tiles cut from it match. A dark or washed-out image then uses more of the 512 colours (a dark 320x256 screen went from 19 to 39). Off: as before. Together: one range for all channels, hues kept, the picture gets brighter. PerChannel: red, green and blue stretched separately, more colours, hues shift. In 16-colour categories it usually adds colours, so a tile may no longer fit its palette; the dialog says so. Saved per asset and kept on re-quantize, category rebuild and Replace image.
 
 - Added: a Random (dice) button next to the Map Editor's Metatiles / Templates buttons, usable with the Templates palette only. With it on, a template is not stamped whole: Brush, Fill and 'Fill selection' put one random cell of the selected template into each map cell. Every template cell has the same chance, so a template with 3 grass cells and 1 dirt cell paints grass 3 times as often; an empty template cell leaves the map cell as it is, for sparse scatter. During one drag each cell is rolled once. With it off, templates stamp whole as before.

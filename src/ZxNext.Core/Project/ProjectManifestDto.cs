@@ -30,6 +30,12 @@ public class ProjectManifestDto
 
     /// <summary>Null (absent) means off.</summary>
     public bool? ExportAllMetatiles { get; set; }
+
+    /// <summary>Last export folder; null = none.</summary>
+    public string? ExportDirectory { get; set; }
+
+    /// <summary>Full path of the project file the export folder was saved in. A copied/renamed file no longer matches, so its folder is dropped on load.</summary>
+    public string? ExportDirectoryProjectPath { get; set; }
 }
 
 /// <summary>One Tile4Bpp sub-folder's animation target list: see <see cref="Model.TileAnimation"/>. Absent in projects saved before tile animation existed, which simply have no animations.</summary>

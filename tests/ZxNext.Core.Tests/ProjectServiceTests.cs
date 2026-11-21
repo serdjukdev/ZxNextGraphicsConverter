@@ -28,6 +28,26 @@ public class ProjectServiceTests : IDisposable
     }
 
     [Fact]
+    public void ExportDirectory_KeptForSameFile_DroppedForCopy()
+    {
+        var project = new ProjectState { ExportDirectory = @"C:\out\level1" };
+        ProjectService.Save(project, _tempProjectFile);
+
+        Assert.Equal(@"C:\out\level1", ProjectService.Load(_tempProjectFile).ExportDirectory);
+
+        var copy = Path.Combine(Path.GetTempPath(), $"zxnext_copy_{Guid.NewGuid():N}{ProjectService.FileExtension}");
+        try
+        {
+            File.Copy(_tempProjectFile, copy);
+            Assert.Null(ProjectService.Load(copy).ExportDirectory);
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
+
+    [Fact]
     public void SaveThenLoad_RoundTripsAssetsAndPalettes()
     {
         var project = new ProjectState();

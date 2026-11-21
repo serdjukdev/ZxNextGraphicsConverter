@@ -18,6 +18,7 @@ public record ShortcutAreaGroup(string Area, IReadOnlyList<ShortcutEntry> Entrie
 public partial class SettingsViewModel : ObservableObject
 {
     public static IReadOnlyList<DitherMode> AvailableDitherModes { get; } = Enum.GetValues<DitherMode>();
+    public static IReadOnlyList<StretchMode> AvailableStretchModes { get; } = Enum.GetValues<StretchMode>();
     public static IReadOnlyList<ChunkSizeOption> AvailableChunkSizes => ExportViewModel.AvailableChunkSizes;
     public static IReadOnlyList<PixelOrderOption> AvailablePixelOrders => ExportViewModel.AvailablePixelOrders;
 
@@ -33,6 +34,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string infoSuffix;
 
     [ObservableProperty] private DitherMode defaultDitherMode;
+    [ObservableProperty] private StretchMode defaultStretchMode;
     [ObservableProperty] private ExportChunkSize defaultExportChunkSize;
     [ObservableProperty] private PixelExportOrder defaultPixelExportOrder;
     [ObservableProperty] private int defaultMapWidth;
@@ -71,6 +73,7 @@ public partial class SettingsViewModel : ObservableObject
         infoSuffix = s.InfoSuffixOverride ?? DefaultInfoSuffix;
 
         defaultDitherMode = s.DefaultDitherMode ?? DitherMode.None;
+        defaultStretchMode = s.DefaultStretchMode ?? StretchMode.Off;
         defaultExportChunkSize = s.DefaultExportChunkSize ?? ExportChunkSize.EightKb;
         defaultPixelExportOrder = s.DefaultPixelExportOrder ?? PixelExportOrder.RowMajor;
         defaultMapWidth = s.DefaultMapWidth ?? 32;
@@ -113,6 +116,7 @@ public partial class SettingsViewModel : ObservableObject
         s.InfoSuffixOverride = NullIfDefault(InfoSuffix, DefaultInfoSuffix);
 
         s.DefaultDitherMode = DefaultDitherMode;
+        s.DefaultStretchMode = DefaultStretchMode;
         s.DefaultExportChunkSize = DefaultExportChunkSize;
         s.DefaultPixelExportOrder = DefaultPixelExportOrder;
         s.DefaultMapWidth = DefaultMapWidth;

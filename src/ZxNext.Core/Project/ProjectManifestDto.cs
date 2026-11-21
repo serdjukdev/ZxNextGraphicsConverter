@@ -80,6 +80,9 @@ public class AssetDto
     public int? SortIndex { get; set; }
     public int PaletteSlotIndex { get; set; }
     public DitherMode DitherMode { get; set; }
+
+    /// <summary>Off in project files saved before this field existed.</summary>
+    public StretchMode StretchMode { get; set; }
     public Guid? SourceImageId { get; set; }
     public string PackedDataFile { get; set; } = "";
     public int SourceOffsetX { get; set; }

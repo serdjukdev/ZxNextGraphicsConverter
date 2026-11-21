@@ -95,6 +95,7 @@ public static class ProjectService
                     SortIndex = asset.SortIndex,
                     PaletteSlotIndex = asset.PaletteSlotIndex,
                     DitherMode = asset.DitherMode,
+                    StretchMode = asset.StretchMode,
                     SourceImageId = asset.SourceImageId,
                     PackedDataFile = entryName,
                     SourceOffsetX = asset.SourceOffsetX,
@@ -315,6 +316,7 @@ public static class ProjectService
                 SortIndex = a.SortIndex ?? i, // projects saved before this field existed fall back to their saved array order
                 PaletteSlotIndex = a.PaletteSlotIndex,
                 DitherMode = a.DitherMode,
+                StretchMode = a.StretchMode,
                 SourceImageId = a.SourceImageId,
                 SourceOffsetX = a.SourceOffsetX,
                 SourceOffsetY = a.SourceOffsetY,

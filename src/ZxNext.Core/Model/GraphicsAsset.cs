@@ -33,6 +33,9 @@ public class GraphicsAsset
     public int PaletteSlotIndex { get; set; }
 
     public DitherMode DitherMode { get; set; } = DitherMode.None;
+
+    /// <summary>Brightness stretch used at conversion, re-applied on re-quantize.</summary>
+    public StretchMode StretchMode { get; set; } = StretchMode.Off;
     public Guid? SourceImageId { get; init; }
 
     /// <summary>Pixel offset within the source image this asset was cropped from (0,0 for a direct non-sliced import) — needed to re-crop the same region when re-quantizing.</summary>

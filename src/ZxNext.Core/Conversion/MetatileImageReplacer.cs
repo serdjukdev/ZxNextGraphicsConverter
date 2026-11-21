@@ -155,7 +155,8 @@ public static class MetatileImageReplacer
 
                 var result = project.ReplaceFlatPaletteAsset(tile, () =>
                     AssetImporter.Import(project, cellSource, step.Rgba, category, tile.FolderPath, tile.DitherMode, maxColors,
-                        step.Rect.X, step.Rect.Y, replacingAssetId: tile.Id, priority: tile.IsPriority));
+                        step.Rect.X, step.Rect.Y, replacingAssetId: tile.Id, priority: tile.IsPriority,
+                        stretch: LevelStretch.Measure(sourceRgba32, tile.StretchMode)));
 
                 if (!result.Success || result.Asset is null)
                 {

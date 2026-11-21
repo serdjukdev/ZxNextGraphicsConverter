@@ -8,11 +8,21 @@
         mc:Ignorable="d"
         Title="Re-quantize" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
     <StackPanel Margin="14" Width="300">
         <TextBlock Text="{Binding Description}"
                    TextWrapping="Wrap" Margin="0,0,0,10" />
         <TextBlock Text="Dithering" FontSize="11" Margin="0,0,0,2" />
         <ComboBox ItemsSource="{Binding AvailableDitherModes}" SelectedItem="{Binding SelectedDitherMode}" />
+        <TextBlock Text="Stretch levels" FontSize="11" Margin="0,10,0,2" />
+        <ComboBox ItemsSource="{Binding AvailableStretchModes}" SelectedItem="{Binding SelectedStretchMode}" />
+        <TextBlock Text="Stretches the source image's brightness range to the full 0-255 before matching Next colours, so a dark or washed-out image uses more of them. Measured over the whole source image. Together keeps hues, the image only gets brighter. PerChannel stretches red, green and blue separately: more colours, but hues shift."
+                   FontSize="10" Foreground="Gray" TextWrapping="Wrap" Margin="0,2,0,0" />
+        <TextBlock Text="16-colour category: stretching usually adds colours, so a tile that fitted before may now overflow its palette."
+                   Visibility="{Binding ShowSixteenColourHint, Converter={StaticResource BoolToVis}}"
+                   FontSize="10" Foreground="DarkOrange" TextWrapping="Wrap" Margin="0,4,0,0" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="Cancel" Width="80" Margin="0,0,8,0" IsCancel="True" Click="Cancel_OnClick" />
             <Button Content="Re-quantize" Width="100" IsDefault="True" Click="Confirm_OnClick" />

@@ -61,7 +61,7 @@ public partial class MainViewModel : ObservableObject
     public string WindowTitle => $"ZxNext Studio — {ProjectTitle}{(HasUnsavedChanges ? " *" : "")}";
 
     /// <summary>Raised (handled by code-behind, which owns dialog ownership) when the user wants to re-quantize the currently selected tile/sprite.</summary>
-    public event Action<Guid, DitherMode>? ReQuantizeRequested;
+    public event Action<Guid, DitherMode, StretchMode, AssetCategory>? ReQuantizeRequested;
 
     /// <summary>Raised (handled by code-behind, which owns window ownership) when the user asks for Help — F1 or the Help menu.</summary>
     public event Action? HelpRequested;
@@ -200,11 +200,16 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>In: decoded full source. Out: the stretch for new imports, from the Settings default.</summary>
+    private static LevelStretch DefaultStretchFor(DecodedImage decoded) =>
+        LevelStretch.Measure(decoded.Rgba32, AppSettingsStore.Load().DefaultStretchMode ?? StretchMode.Off);
+
     /// <summary>Called by the tree view when a source image dropped onto a category folder (or 8bpp sub-folder) already matches the target cell size exactly.</summary>
     public ImportOutcome ImportIntoCategory(SourceImageViewModel source, AssetCategory category, string folderPath, int? maxColors = null)
     {
         var decoded = DecodeSource(source);
-        var result = AssetImporter.Import(_project, source.Model, decoded.Rgba32, category, folderPath, AppSettingsStore.Load().DefaultDitherMode ?? DitherMode.None, maxColors);
+        var result = AssetImporter.Import(_project, source.Model, decoded.Rgba32, category, folderPath, AppSettingsStore.Load().DefaultDitherMode ?? DitherMode.None, maxColors,
+            stretch: DefaultStretchFor(decoded));
 
         if (result.Success)
         {
@@ -249,7 +254,8 @@ public partial class MainViewModel : ObservableObject
             Height = height
         };
         var result = AssetImporter.Import(_project, placedSource, placedRgba32, category, folderPath, AppSettingsStore.Load().DefaultDitherMode ?? DitherMode.None, maxColors,
-            sourceOffsetX: offsetX, sourceOffsetY: offsetY, sourceCropWidth: cropWidth, sourceCropHeight: cropHeight);
+            sourceOffsetX: offsetX, sourceOffsetY: offsetY, sourceCropWidth: cropWidth, sourceCropHeight: cropHeight,
+            stretch: DefaultStretchFor(DecodeSource(source)));
 
         if (result.Success)
         {
@@ -273,6 +279,7 @@ public partial class MainViewModel : ObservableObject
         var decoded = DecodeSource(source);
         var rects = parameters.ComputeCellRects(decoded.Width, decoded.Height);
         var ditherMode = AppSettingsStore.Load().DefaultDitherMode ?? DitherMode.None; // read once, not per cell — this loop can run thousands of times
+        var stretch = DefaultStretchFor(decoded); // whole source, once
 
         await RunBusyAsync($"Slicing {source.Model.FileName}...", async progress =>
         {
@@ -320,7 +327,7 @@ public partial class MainViewModel : ObservableObject
                         Height = rect.Height
                     };
 
-                    var result = AssetImporter.Import(_project, cellSource, cellRgba, category, folderPath, ditherMode, null, rect.X, rect.Y);
+                    var result = AssetImporter.Import(_project, cellSource, cellRgba, category, folderPath, ditherMode, null, rect.X, rect.Y, stretch: stretch);
                     if (result.Success) imported.Add(result.Asset!);
                     else if (result.Reason == ImportFailureReason.RedundantWithReservedBlank) duplicatesSkipped++; // pixel-identical to the reserved blank tile — same bucket as a same-batch duplicate
                     else failed++;
@@ -383,6 +390,7 @@ public partial class MainViewModel : ObservableObject
         var blocks = blockParameters.ComputeCellRects(decoded.Width, decoded.Height);
         var kind = category == AssetCategory.Tile4Bpp ? MetatileKind.FourBpp : MetatileKind.EightBpp;
         var ditherMode = AppSettingsStore.Load().DefaultDitherMode ?? DitherMode.None; // read once, not per tile — this loop can run thousands of times
+        var stretch = DefaultStretchFor(decoded); // whole source, once
 
         await RunBusyAsync($"Slicing {source.Model.FileName} into metatiles...", async progress =>
         {
@@ -439,7 +447,7 @@ public partial class MainViewModel : ObservableObject
                             Height = subRect.Height
                         };
 
-                        var result = AssetImporter.Import(_project, subSource, subRgba, category, folderPath, ditherMode, null, subRect.X, subRect.Y);
+                        var result = AssetImporter.Import(_project, subSource, subRgba, category, folderPath, ditherMode, null, subRect.X, subRect.Y, stretch: stretch);
                         Guid tileId;
                         if (result.Success)
                         {
@@ -538,7 +546,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Re-converts one already-placed tile/sprite from its original source region (tracked via SourceOffsetX/Y), replacing its pixels/palette assignment in place.</summary>
-    public ImportOutcome ReQuantizeAsset(Guid assetId, DitherMode newDitherMode, int? maxFourBppColors)
+    public ImportOutcome ReQuantizeAsset(Guid assetId, DitherMode newDitherMode, StretchMode newStretchMode, int? maxFourBppColors)
     {
         var asset = _project.Assets.FirstOrDefault(a => a.Id == assetId);
         if (asset is null) return new ImportOutcome(false, ImportFailureReason.None, default, "Asset no longer exists.");
@@ -558,7 +566,8 @@ public partial class MainViewModel : ObservableObject
 
         var result = _project.ReplaceFlatPaletteAsset(asset, () =>
             AssetImporter.Import(_project, cellSource, cellRgba, asset.Category, asset.FolderPath, newDitherMode, maxFourBppColors, asset.SourceOffsetX, asset.SourceOffsetY, replacingAssetId: asset.Id,
-                sourceCropWidth: asset.SourceCropWidth, sourceCropHeight: asset.SourceCropHeight, priority: asset.IsPriority));
+                sourceCropWidth: asset.SourceCropWidth, sourceCropHeight: asset.SourceCropHeight, priority: asset.IsPriority,
+                stretch: LevelStretch.Measure(decoded.Rgba32, newStretchMode)));
         if (!result.Success)
         {
             PixelEditor.StatusText = $"Re-quantize failed: {result.Error}";
@@ -589,7 +598,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         HasUnsavedChanges = true;
-        PixelEditor.StatusText = $"Re-quantized {originalName} (dither: {newDitherMode}).";
+        PixelEditor.StatusText = $"Re-quantized {originalName} (dither: {newDitherMode}, stretch: {newStretchMode}).";
         return new ImportOutcome(true, ImportFailureReason.None, asset.Category, null);
     }
 
@@ -653,7 +662,8 @@ public partial class MainViewModel : ObservableObject
 
         var result = _project.ReplaceFlatPaletteAsset(asset, () =>
             AssetImporter.Import(_project, cellSource, cellRgba, asset.Category, asset.FolderPath, asset.DitherMode, maxColors, offsetX, offsetY,
-                replacingAssetId: asset.Id, sourceCropWidth: copyWidth, sourceCropHeight: copyHeight, priority: asset.IsPriority));
+                replacingAssetId: asset.Id, sourceCropWidth: copyWidth, sourceCropHeight: copyHeight, priority: asset.IsPriority,
+                stretch: LevelStretch.Measure(decoded.Rgba32, asset.StretchMode)));
         if (!result.Success)
         {
             PixelEditor.StatusText = $"Replacing {originalName}'s image failed: {result.Error}";
@@ -761,7 +771,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (!category.UsesPaletteBank() && !category.SharesPaletteAcrossFolders()) return;
 
-        var (succeeded, failed) = await RebuildCategoryFromScratchAsync(category, a => a.DitherMode, maxColorsPerTile, $"Re-quantizing {category}...");
+        var (succeeded, failed) = await RebuildCategoryFromScratchAsync(category, a => a.DitherMode, a => a.StretchMode, maxColorsPerTile, $"Re-quantizing {category}...");
 
         PixelEditor.StatusText = failed.Count == 0
             ? $"Re-quantized {succeeded} tile(s) in {category} to ≤{maxColorsPerTile} colours each."
@@ -796,7 +806,7 @@ public partial class MainViewModel : ObservableObject
     /// the rebuild untouched.
     /// </summary>
     private async Task<(int Succeeded, List<string> Failed)> RebuildCategoryFromScratchAsync(
-        AssetCategory category, Func<GraphicsAsset, DitherMode> ditherModeFor, int? maxColorsPerTile, string busyMessage)
+        AssetCategory category, Func<GraphicsAsset, DitherMode> ditherModeFor, Func<GraphicsAsset, StretchMode> stretchModeFor, int? maxColorsPerTile, string busyMessage)
     {
         var succeeded = 0;
         var failed = new List<string>();
@@ -850,7 +860,7 @@ public partial class MainViewModel : ObservableObject
                     var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
 
                     var result = AssetImporter.Import(_project, cellSource, cellRgba, category, asset.FolderPath, ditherModeFor(asset), maxColorsPerTile, asset.SourceOffsetX, asset.SourceOffsetY,
-                        replacingAssetId: asset.Id, priority: asset.IsPriority);
+                        replacingAssetId: asset.Id, priority: asset.IsPriority, stretch: LevelStretch.Measure(decoded.Rgba32, stretchModeFor(asset)));
                     _project.Assets.Remove(asset);
 
                     if (result.Success)
@@ -973,7 +983,7 @@ public partial class MainViewModel : ObservableObject
     {
         var asset = _project.Assets.FirstOrDefault(a => a.Id == assetId);
         if (asset is null) return;
-        ReQuantizeRequested?.Invoke(assetId, asset.DitherMode);
+        ReQuantizeRequested?.Invoke(assetId, asset.DitherMode, asset.StretchMode, asset.Category);
     }
 
     /// <summary>Whether another asset (not <paramref name="assetId"/> itself) already uses this name — names become ASM export labels, so they must be unique project-wide. Case-insensitive, since not every Z80 assembler treats labels as case-sensitive.</summary>
@@ -1025,7 +1035,7 @@ public partial class MainViewModel : ObservableObject
     /// <see cref="ProjectState.ReplaceFlatPaletteAsset"/> does per asset showed a stray extra colour
     /// appearing when run repeatedly against a palette now shared across several folders.
     /// </summary>
-    public async Task ReQuantizeFolderAsync(AssetCategory category, string folderPath, DitherMode newDitherMode)
+    public async Task ReQuantizeFolderAsync(AssetCategory category, string folderPath, DitherMode newDitherMode, StretchMode newStretchMode)
     {
         var affected = _project.Assets.Where(a => a.Category == category && a.FolderPath == folderPath).ToList();
         if (affected.Count == 0)
@@ -1040,15 +1050,16 @@ public partial class MainViewModel : ObservableObject
         if (category.SubfoldersShareOneExportRow())
         {
             var (succeeded, failed) = await RebuildCategoryFromScratchAsync(
-                category, a => a.FolderPath == folderPath ? newDitherMode : a.DitherMode, maxColorsPerTile: null, "Re-quantizing folder...");
+                category, a => a.FolderPath == folderPath ? newDitherMode : a.DitherMode,
+                a => a.FolderPath == folderPath ? newStretchMode : a.StretchMode, maxColorsPerTile: null, "Re-quantizing folder...");
 
             PixelEditor.StatusText = failed.Count == 0
-                ? $"Re-quantized {succeeded} tile(s)/sprite(s) in this folder (dither: {newDitherMode})."
+                ? $"Re-quantized {succeeded} tile(s)/sprite(s) in this folder (dither: {newDitherMode}, stretch: {newStretchMode})."
                 : $"Re-quantized {succeeded}; {failed.Count} lost their source image and were REMOVED: {string.Join(", ", failed)}.";
             return;
         }
 
-        await ReQuantizeAssetsAsync(affected, category, newDitherMode, "Re-quantizing folder...", "in this folder");
+        await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing folder...", "in this folder");
     }
 
     /// <summary>
@@ -1058,16 +1069,16 @@ public partial class MainViewModel : ObservableObject
     /// that here); same per-asset flow and overflow reporting as <see cref="ReQuantizeFolderAsync"/>,
     /// just scoped to an explicit id set instead of a whole folder.
     /// </summary>
-    public async Task ReQuantizeSelectedAsync(IReadOnlyList<Guid> assetIds, DitherMode newDitherMode)
+    public async Task ReQuantizeSelectedAsync(IReadOnlyList<Guid> assetIds, DitherMode newDitherMode, StretchMode newStretchMode)
     {
         var affected = _project.Assets.Where(a => assetIds.Contains(a.Id)).ToList();
         if (affected.Count == 0) return;
 
         var category = affected[0].Category;
-        await ReQuantizeAssetsAsync(affected, category, newDitherMode, "Re-quantizing selected...", "in the selection");
+        await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing selected...", "in the selection");
     }
 
-    private async Task ReQuantizeAssetsAsync(List<GraphicsAsset> affected, AssetCategory category, DitherMode newDitherMode, string busyMessage, string scopeDescription)
+    private async Task ReQuantizeAssetsAsync(List<GraphicsAsset> affected, AssetCategory category, DitherMode newDitherMode, StretchMode newStretchMode, string busyMessage, string scopeDescription)
     {
         await RunBusyAsync(busyMessage, async progress =>
         {
@@ -1079,6 +1090,7 @@ public partial class MainViewModel : ObservableObject
             await Task.Run(() =>
             {
                 var decodedBySourceId = new Dictionary<Guid, DecodedImage>();
+                var stretchBySourceId = new Dictionary<Guid, LevelStretch>();
 
                 for (var i = 0; i < affected.Count; i++)
                 {
@@ -1096,6 +1108,7 @@ public partial class MainViewModel : ObservableObject
                     {
                         decoded = _decoder.Decode(source.FilePath);
                         decodedBySourceId[sourceId] = decoded;
+                        stretchBySourceId[sourceId] = LevelStretch.Measure(decoded.Rgba32, newStretchMode);
                     }
 
                     var cellRgba = BuildCellRgba(decoded, asset);
@@ -1108,7 +1121,8 @@ public partial class MainViewModel : ObservableObject
                     // THIS asset (and any sibling the compaction touched) exactly as it was.
                     var result = _project.ReplaceFlatPaletteAsset(asset, () =>
                         AssetImporter.Import(_project, cellSource, cellRgba, asset.Category, asset.FolderPath, newDitherMode, null, asset.SourceOffsetX, asset.SourceOffsetY, replacingAssetId: asset.Id,
-                            sourceCropWidth: asset.SourceCropWidth, sourceCropHeight: asset.SourceCropHeight, priority: asset.IsPriority));
+                            sourceCropWidth: asset.SourceCropWidth, sourceCropHeight: asset.SourceCropHeight, priority: asset.IsPriority,
+                            stretch: stretchBySourceId[sourceId]));
                     if (result.Success)
                     {
                         result.Asset!.Name = asset.Name;
@@ -1149,7 +1163,7 @@ public partial class MainViewModel : ObservableObject
             if (missingSource.Count > 0) problems.Add($"{missingSource.Count} have no source image left and were skipped: {string.Join(", ", missingSource)}");
 
             PixelEditor.StatusText = problems.Count == 0
-                ? $"Re-quantized {succeeded} tile(s)/sprite(s) {scopeDescription} (dither: {newDitherMode})."
+                ? $"Re-quantized {succeeded} tile(s)/sprite(s) {scopeDescription} (dither: {newDitherMode}, stretch: {newStretchMode})."
                 : $"Re-quantized {succeeded}; {string.Join("; ", problems)}.";
         });
     }
@@ -2288,7 +2302,7 @@ public partial class MainViewModel : ObservableObject
 
             PaletteStrip.ShowPalette(
                 palette,
-                $"{asset.Category}, slot {asset.PaletteSlotIndex}, dither: {asset.DitherMode}",
+                $"{asset.Category}, slot {asset.PaletteSlotIndex}, dither: {asset.DitherMode}, stretch: {asset.StretchMode}",
                 usesBank,
                 asset.PaletteSlotIndex,
                 bank,

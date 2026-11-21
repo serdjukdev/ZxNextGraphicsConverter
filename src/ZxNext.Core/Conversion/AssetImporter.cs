@@ -45,7 +45,9 @@ public static class AssetImporter
         Guid? replacingAssetId = null,
         int? sourceCropWidth = null,
         int? sourceCropHeight = null,
-        bool priority = false)
+        bool priority = false,
+        // Brightness stretch measured over the WHOLE source image (see LevelStretch); default = Off.
+        LevelStretch stretch = default)
     {
         var (cellWidth, cellHeight) = category.CellSize();
 
@@ -68,7 +70,7 @@ public static class AssetImporter
 
         var width = source.Width;
         var height = source.Height;
-        var matched = NextDitherer.Apply(rgba32, width, height, ditherMode);
+        var matched = NextDitherer.Apply(stretch.Apply(rgba32), width, height, ditherMode);
         var pixelCount = width * height;
         var isTransparent = new bool[pixelCount];
         for (var i = 0; i < pixelCount; i++)
@@ -107,6 +109,8 @@ public static class AssetImporter
             ? ImportFourBpp(project, source, category, folderPath, ditherMode, matched, isTransparent, width, height, maxColors, sourceOffsetX, sourceOffsetY, replacingAssetId,
                 TileAnimationService.ForcedPaletteSlotFor(project, category, folderPath, replacingAssetId))
             : ImportFlatPalette(project, source, category, folderPath, ditherMode, matched, isTransparent, width, height, maxColors, sourceOffsetX, sourceOffsetY, replacingAssetId, sourceCropWidth ?? width, sourceCropHeight ?? height, priority && category == AssetCategory.Tile8Bpp);
+
+        if (result.Success) result.Asset!.StretchMode = stretch.Mode;
 
         // In a GridSize=1 ("no metatile") project, every real Tile4Bpp/Tile8Bpp tile needs its own 1x1
         // metatile to be paintable on a map at all — see ProjectState.MetatileGridSize's own doc comment.

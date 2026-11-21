@@ -295,17 +295,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnReQuantizeRequested(Guid assetId, DitherMode currentMode)
+    private async void OnReQuantizeRequested(Guid assetId, DitherMode currentMode, StretchMode currentStretch, AssetCategory category)
     {
-        var vm = new ReQuantizeViewModel(currentMode);
+        var vm = new ReQuantizeViewModel(currentMode, currentStretch, category.Is4BitPerPixel());
         var dialog = new ReQuantizeWindow { DataContext = vm, Owner = this };
         if (dialog.ShowDialog() != true) return;
 
-        var outcome = _viewModel.ReQuantizeAsset(assetId, vm.SelectedDitherMode, null);
+        var outcome = _viewModel.ReQuantizeAsset(assetId, vm.SelectedDitherMode, vm.SelectedStretchMode, null);
         if (!outcome.Success && IsPaletteFullReason(outcome.Reason))
         {
             await HandlePaletteOverflowAsync(outcome.Error ?? "Palette overflow.", outcome.Category,
-                maxColors => _viewModel.ReQuantizeAsset(assetId, vm.SelectedDitherMode, maxColors));
+                maxColors => _viewModel.ReQuantizeAsset(assetId, vm.SelectedDitherMode, vm.SelectedStretchMode, maxColors));
         }
     }
 
@@ -367,12 +367,12 @@ public partial class MainWindow : Window
     {
         if (node.Category is not { } category || node.FolderPath is not { } folderPath) return;
 
-        var vm = new ReQuantizeViewModel(DitherMode.None,
+        var vm = new ReQuantizeViewModel(DitherMode.None, StretchMode.Off, category.Is4BitPerPixel(),
             $"Re-converts every tile/sprite currently in \"{node.Name}\" from its original source region — other folders (even ones sharing the same source image) are left untouched.");
         var dialog = new ReQuantizeWindow { DataContext = vm, Owner = this, Title = $"Re-quantize folder: {node.Name}" };
         if (dialog.ShowDialog() != true) return;
 
-        await _viewModel.ReQuantizeFolderAsync(category, folderPath, vm.SelectedDitherMode);
+        await _viewModel.ReQuantizeFolderAsync(category, folderPath, vm.SelectedDitherMode, vm.SelectedStretchMode);
     }
 
     /// <summary>
@@ -383,12 +383,13 @@ public partial class MainWindow : Window
     /// </summary>
     private async void OnReQuantizeSelectedRequested(List<Guid> assetIds)
     {
-        var vm = new ReQuantizeViewModel(DitherMode.None,
+        var sixteenColour = _viewModel.Project.Assets.FirstOrDefault(a => assetIds.Contains(a.Id))?.Category.Is4BitPerPixel() ?? false;
+        var vm = new ReQuantizeViewModel(DitherMode.None, StretchMode.Off, sixteenColour,
             $"Re-converts {assetIds.Count} selected tile(s)/sprite(s) from their original source regions.");
         var dialog = new ReQuantizeWindow { DataContext = vm, Owner = this, Title = $"Re-quantize {assetIds.Count} selected" };
         if (dialog.ShowDialog() != true) return;
 
-        await _viewModel.ReQuantizeSelectedAsync(assetIds, vm.SelectedDitherMode);
+        await _viewModel.ReQuantizeSelectedAsync(assetIds, vm.SelectedDitherMode, vm.SelectedStretchMode);
     }
 
     /// <summary>True for either "the 4bpp bank slot is full" or "the flat folder palette is full" — both get the same reduce-and-retry remediation dialog.</summary>

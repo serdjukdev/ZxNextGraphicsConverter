@@ -299,6 +299,23 @@ public partial class MapEditorViewModel : ObservableObject
     [ObservableProperty]
     private bool isGridVisible = true;
 
+    /// <summary>"Show descriptions" checkbox: object descriptions in the palette tooltip and as a hint over placed objects. Not persisted, like <see cref="IsGridVisible"/>.</summary>
+    [ObservableProperty]
+    private bool showObjectDescriptions = true;
+
+    partial void OnShowObjectDescriptionsChanged(bool value)
+    {
+        foreach (var item in ObjectPalette) item.ShowDescription = value;
+    }
+
+    /// <summary>In: map pixel. Out: the description of the topmost object there, or null (none, empty, or hints off).</summary>
+    public string? ObjectDescriptionAt(int pixelX, int pixelY)
+    {
+        if (!ShowObjectDescriptions || FindSpriteAt(pixelX, pixelY) is not { ObjectDefinitionId: { } id }) return null;
+        var definition = _project.ObjectDefinitions.FirstOrDefault(d => d.Id == id);
+        return definition is null || string.IsNullOrWhiteSpace(definition.Description) ? null : $"{definition.Name}\n\n{definition.Description.Trim()}";
+    }
+
     [ObservableProperty]
     private string? statusText;
 
@@ -1042,7 +1059,7 @@ public partial class MapEditorViewModel : ObservableObject
     private void RefreshObjectPalette()
     {
         ObjectPalette = new ObservableCollection<ObjectPaletteItemViewModel>(
-            _project.ObjectDefinitions.Select(d => new ObjectPaletteItemViewModel(d, _project, _renderCache)));
+            _project.ObjectDefinitions.Select(d => new ObjectPaletteItemViewModel(d, _project, _renderCache) { ShowDescription = ShowObjectDescriptions }));
 
         if (ObjectPalette.Count == 0) IsObjectPaletteActive = false;
         RefreshSpriteCounts();

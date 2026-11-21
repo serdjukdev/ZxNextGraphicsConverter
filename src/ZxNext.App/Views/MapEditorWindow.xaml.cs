@@ -866,11 +866,45 @@ public partial class MapEditorWindow : Window
         if (vm.DescribeAt(pixelX, pixelY) is { } under) text += $"    {under}";
 
         CursorPositionText.Text = text;
+        UpdateObjectDescriptionHint(vm, pixelX, pixelY);
+    }
+
+    private ToolTip? _descriptionHint;
+
+    /// <summary>In: map pixel under the cursor. Shows the placed object's description next to the cursor; hidden otherwise or while a mouse button is held.</summary>
+    private void UpdateObjectDescriptionHint(MapEditorViewModel vm, int pixelX, int pixelY)
+    {
+        var anyButton = Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed || Mouse.MiddleButton == MouseButtonState.Pressed;
+        var description = anyButton ? null : vm.ObjectDescriptionAt(pixelX, pixelY);
+        if (description is null)
+        {
+            HideObjectDescriptionHint();
+            return;
+        }
+
+        _descriptionHint ??= new ToolTip
+        {
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Relative,
+            PlacementTarget = MapCanvasHost,
+            MaxWidth = 360,
+            Content = new TextBlock { TextWrapping = TextWrapping.Wrap }
+        };
+        ((TextBlock)_descriptionHint.Content).Text = description;
+        var position = Mouse.GetPosition(MapCanvasHost);
+        _descriptionHint.HorizontalOffset = position.X + 16;
+        _descriptionHint.VerticalOffset = position.Y + 16;
+        _descriptionHint.IsOpen = true;
+    }
+
+    private void HideObjectDescriptionHint()
+    {
+        if (_descriptionHint is not null) _descriptionHint.IsOpen = false;
     }
 
     private void MapCanvasHost_OnMouseLeave(object sender, MouseEventArgs e)
     {
         CursorPositionText.Text = "";
+        HideObjectDescriptionHint();
     }
 
     private void DrawHighlightRect(int x, int y, int width, int height, Brush stroke, Color fill)
@@ -945,6 +979,17 @@ public partial class MapEditorWindow : Window
     private void MapCanvasHost_OnMouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (DataContext is not MapEditorViewModel vm || vm.SelectedMap is null) return;
+
+        // Right-click drops the selection, so a new area (even inside the old one) can be selected and
+        // picking another metatile/template no longer refills the old area. Shift+right-click keeps the
+        // selection and opens its batch menu / attribute dialog instead.
+        var hasSelection = vm.GridSelection is not null || vm.SelectedSprites.Count > 0;
+        var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        if (hasSelection && !shift)
+        {
+            vm.ClearSelection();
+            return;
+        }
 
         if (vm.ActiveLayer == MapLayerKind.Sprites)
         {

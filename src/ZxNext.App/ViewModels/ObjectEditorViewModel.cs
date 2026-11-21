@@ -513,9 +513,21 @@ public partial class ObjectEditorViewModel : ObservableObject
         _loadingSelection = wasLoading;
     }
 
+    /// <summary>The selected object's free-text description, edited in place.</summary>
+    [ObservableProperty]
+    private string descriptionText = "";
+
+    partial void OnDescriptionTextChanged(string value)
+    {
+        if (_loadingSelection || SelectedDefinition is not { } d || d.Description == value) return;
+        d.Description = value;
+        HasChanges = true;
+    }
+
     partial void OnSelectedDefinitionChanged(MapObjectDefinition? value)
     {
         _loadingSelection = true;
+        DescriptionText = value?.Description ?? "";
         SelectedType = value?.TypeId is { } typeId ? _project.ObjectTypes.FirstOrDefault(t => t.Id == typeId) : null;
         RefreshSubtypes();
         _loadingSelection = false;

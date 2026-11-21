@@ -150,6 +150,9 @@ public class MapObjectDefinition
     /// </summary>
     public byte UserByte { get; set; }
 
+    /// <summary>Free text for the user (what the object does, its logic). Kept in the project only, never exported.</summary>
+    public string Description { get; set; } = "";
+
     /// <summary>The object's animations, in list order. Always at least one.</summary>
     public List<ObjectAnimation> Animations { get; set; } = [new ObjectAnimation { Name = ObjectAnimation.DefaultName }];
 

@@ -51,12 +51,18 @@ public partial class ObjectPaletteItemViewModel(MapObjectDefinition definition, 
     [NotifyPropertyChangedFor(nameof(ToolTipText))]
     private int placedCount;
 
+    /// <summary>Map Editor's "Show descriptions" checkbox: adds the object's description to its tooltip.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTipText))]
+    private bool showDescription = true;
+
     public string ToolTipText
     {
         get
         {
             var (_, _, width, height) = Definition.MeasureBounds();
-            return $"{Name}, {width}x{height} px ({PlacedCount} on map). Click to arm, then click the map. Hold Shift to snap to the 8x8 tile grid.";
+            var text = $"{Name}, {width}x{height} px ({PlacedCount} on map). Click to arm, then click the map. Hold Shift to snap to the 8x8 tile grid.";
+            return ShowDescription && !string.IsNullOrWhiteSpace(Definition.Description) ? text + "\n\n" + Definition.Description.Trim() : text;
         }
     }
 }

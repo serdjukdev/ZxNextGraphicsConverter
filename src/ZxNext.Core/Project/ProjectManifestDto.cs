@@ -170,6 +170,7 @@ public class MapObjectDefinitionDto
     public string Name { get; set; } = "";
     public Guid? TypeId { get; set; }
     public byte UserByte { get; set; }
+    public string? Description { get; set; }
     public int? WidthPixelsOverride { get; set; }
     public int? HeightPixelsOverride { get; set; }
 

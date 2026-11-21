@@ -235,6 +235,13 @@
                     <TextBlock Text="{Binding UserByteText}" FontSize="11" VerticalAlignment="Center" Margin="8,0,0,0" />
                 </StackPanel>
 
+                <DockPanel Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Left" Text="Description:" FontSize="11" VerticalAlignment="Top" Margin="0,2,6,0" />
+                    <TextBox Text="{Binding DescriptionText, UpdateSourceTrigger=PropertyChanged}" Height="54"
+                             AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                             ToolTip="Your own notes: what this object does, its logic. Any language. Kept in the project only, never exported. Shown as a hint in the Map Editor." />
+                </DockPanel>
+
                 <TextBlock Text="The type and user byte above are what a NEW placement of this object starts with. Objects already on a map keep their own copy, so that 'Set User Byte' on one of them is not undone from here; change one on the map with its right-click menu."
                            FontSize="10" Foreground="Gray" TextWrapping="Wrap" Margin="0,4,0,0" />
 

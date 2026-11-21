@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added: a Description box for every object in the Object Editor: your own notes on what the object does and its logic, in any language, several lines, edited in place, saved with the project and never exported. The Map Editor shows it in the object palette's tooltip and as a hint next to the cursor over a placed object; a new 'Show descriptions' checkbox next to 'Show grid' turns both off.
+
+- Changed: in the Map Editor a plain right-click drops the current selection (grid cells or sprites) and changes nothing on the map, so a new area can be selected even inside the old one, and picking another metatile or template no longer refills the old area. The batch menu on the Sprite layer and the attribute dialog for a selection on a 1x1 Tilemap moved to Shift+right-click; with nothing selected right-click works as before.
+
 - Added: 'Reload from disk' on a Source Images row's right-click menu. It reads the picture again from the file it was imported from and re-quantizes every tile, sprite and Layer2 image made from it, each with its own dither and stretch, keeping names, export indices and every place that uses them. A project now remembers where each source file came from; for an image pasted from the clipboard or imported before this version it asks for the file once. A missing file, or a new picture too small for a region an asset was cut from, gives an error and changes nothing. An asset whose new colours don't fit its palette keeps its old picture and is named in the status bar.
 
 - Fixed: the Atlas Slicer's 'Skip duplicate cells' compared raw source pixels, so tiles that differ only by a shade the Next can't show (two 'black' tiles at (0,0,0) and (2,3,1), JPG noise) were imported twice. Cells are now compared after conversion to Next colours, with the dither and Stretch levels defaults from Settings, exactly as the import converts them.

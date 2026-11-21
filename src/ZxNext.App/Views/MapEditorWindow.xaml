@@ -421,7 +421,11 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <CheckBox Grid.Column="1" Content="Show grid" IsChecked="{Binding IsGridVisible}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="Show grid" IsChecked="{Binding IsGridVisible}" VerticalAlignment="Center" />
+                    <CheckBox Content="Show descriptions" IsChecked="{Binding ShowObjectDescriptions}" VerticalAlignment="Center" Margin="10,0,0,0"
+                              ToolTip="Shows each object's description (written in the Object Editor) in the object palette's tooltip and as a hint when the cursor is over a placed object." />
+                </StackPanel>
             </Grid>
             <Border DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="4,2" BorderBrush="#999" BorderThickness="1" Background="#F5F5F5">
                 <TextBlock x:Name="CursorPositionText" FontFamily="Consolas" FontSize="11" Text="" />

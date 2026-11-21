@@ -77,6 +77,13 @@ public partial class SourceImagesPanelView : UserControl
         if (DataContext is SourceImagesPanelViewModel vm) vm.RequestDeleteImage(svm.Model.Id);
     }
 
+    /// <summary>Right-click "Reload from disk": in: the row's menu item; asks the panel to re-read that file.</summary>
+    private void ReloadSourceImage_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: SourceImageViewModel svm }) return;
+        if (DataContext is SourceImagesPanelViewModel vm) vm.RequestReloadImage(svm.Model.Id);
+    }
+
     /// <summary>
     /// Walks up from a mouse event's OriginalSource looking for the item's DataContext. OriginalSource can land
     /// on a <see cref="System.Windows.Documents.Run"/> (or other Inline) when the click hits rendered text

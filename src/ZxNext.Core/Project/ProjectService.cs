@@ -64,7 +64,8 @@ public static class ProjectService
                     FileName = source.FileName,
                     RelativePath = entryName,
                     Width = source.Width,
-                    Height = source.Height
+                    Height = source.Height,
+                    OriginalPath = source.OriginalPath
                 });
             }
 
@@ -280,7 +281,8 @@ public static class ProjectService
                 FileName = s.FileName,
                 FilePath = extractedPath,
                 Width = s.Width,
-                Height = s.Height
+                Height = s.Height,
+                OriginalPath = s.OriginalPath
             });
         }
 

@@ -53,6 +53,7 @@ public class SourceImageDto
     public string RelativePath { get; set; } = "";
     public int Width { get; set; }
     public int Height { get; set; }
+    public string? OriginalPath { get; set; }
 }
 
 public record NextColorDto(byte R3, byte G3, byte B3, bool Priority = false)

@@ -103,6 +103,7 @@ public partial class MainViewModel : ObservableObject
 
         SourceImages.SourceImageAdded += source => _project.SourceImages.Add(source);
         SourceImages.DeleteImageRequested += DeleteSourceImage;
+        SourceImages.ReloadImageRequested += ReloadSourceImage;
         // The previewed source image was removed: show the selected asset again.
         SourceImages.Images.CollectionChanged += (_, _) =>
         {
@@ -546,7 +547,7 @@ public partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Re-converts one already-placed tile/sprite from its original source region (tracked via SourceOffsetX/Y), replacing its pixels/palette assignment in place.</summary>
-    public ImportOutcome ReQuantizeAsset(Guid assetId, DitherMode newDitherMode, StretchMode newStretchMode, int? maxFourBppColors)
+    public ImportOutcome ReQuantizeAsset(Guid assetId, DitherMode newDitherMode, StretchMode newStretchMode, int? maxFourBppColors, DecodedImage? preDecoded = null)
     {
         var asset = _project.Assets.FirstOrDefault(a => a.Id == assetId);
         if (asset is null) return new ImportOutcome(false, ImportFailureReason.None, default, "Asset no longer exists.");
@@ -558,7 +559,7 @@ public partial class MainViewModel : ObservableObject
             return new ImportOutcome(false, ImportFailureReason.None, asset.Category, "Source image missing.");
         }
 
-        var decoded = _decoder.Decode(source.FilePath);
+        var decoded = preDecoded ?? _decoder.Decode(source.FilePath);
         var cellRgba = BuildCellRgba(decoded, asset);
         var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
 
@@ -1798,6 +1799,96 @@ public partial class MainViewModel : ObservableObject
         PixelEditor.StatusText = affected.Count == 0
             ? $"Deleted source image \"{source.FileName}\"."
             : $"Deleted source image \"{source.FileName}\" and {affected.Count} tile(s)/sprite(s) placed from it.";
+    }
+
+    /// <summary>
+    /// Source Images "Reload from disk". In: a source image id. Re-reads its original file (asks for it
+    /// when the location is unknown), errors if the file is gone or a region made from it no longer fits,
+    /// otherwise swaps the picture in and re-quantizes every asset made from it with its own dither/stretch.
+    /// Out: the asset list is updated; assets whose new colours don't fit keep their old pixels and are named.
+    /// </summary>
+    public void ReloadSourceImage(Guid sourceImageId)
+    {
+        var index = _project.SourceImages.FindIndex(s => s.Id == sourceImageId);
+        if (index < 0) return;
+        var source = _project.SourceImages[index];
+
+        var path = source.OriginalPath;
+        if (path is null)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = $"Where is \"{source.FileName}\" on disk?",
+                Filter = "Images (*.png;*.bmp;*.jpg;*.jpeg)|*.png;*.bmp;*.jpg;*.jpeg",
+                FileName = source.FileName
+            };
+            if (dialog.ShowDialog() != true) return;
+            path = dialog.FileName;
+        }
+
+        if (!File.Exists(path))
+        {
+            MessageBox.Show($"Can't reload \"{source.FileName}\": the file no longer exists.\n\n{path}", "Reload from disk", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        // Snapshot copy: the project keeps exactly this version until the next reload, like an import.
+        var copyDir = Path.Combine(Path.GetTempPath(), "ZxNextGraphicsConverter", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(copyDir);
+        var copyPath = Path.Combine(copyDir, Path.GetFileName(path));
+        DecodedImage decoded;
+        try
+        {
+            File.Copy(path, copyPath, overwrite: true);
+            decoded = _decoder.Decode(copyPath);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Can't reload \"{source.FileName}\": {ex.Message}", "Reload from disk", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        var affected = _project.Assets.Where(a => a.SourceImageId == sourceImageId).OrderBy(a => a.SortIndex).ToList();
+        var outside = affected
+            .Where(a => a.SourceOffsetX + (a.Category.IsLayer2() ? a.SourceCropWidth : a.Width) > decoded.Width
+                     || a.SourceOffsetY + (a.Category.IsLayer2() ? a.SourceCropHeight : a.Height) > decoded.Height)
+            .Select(a => a.Name)
+            .ToList();
+        if (outside.Count > 0)
+        {
+            ScrollableMessageWindow.Show(
+                $"Can't reload \"{source.FileName}\": the file on disk is {decoded.Width}x{decoded.Height}, and these assets were cut from outside it:\n{string.Join(", ", outside)}\n\nNothing was changed.",
+                "Reload from disk", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        var reloaded = new SourceImage
+        {
+            Id = source.Id,
+            FileName = source.FileName,
+            FilePath = copyPath,
+            Width = decoded.Width,
+            Height = decoded.Height,
+            OriginalPath = Path.GetFullPath(path)
+        };
+        _project.SourceImages[index] = reloaded;
+        SourceImages.ReplaceModel(reloaded, decoded.Rgba32);
+
+        var failed = new List<string>();
+        foreach (var asset in affected)
+        {
+            var outcome = ReQuantizeAsset(asset.Id, asset.DitherMode, asset.StretchMode, null, decoded);
+            if (!outcome.Success) failed.Add(asset.Name);
+        }
+
+        _undoStack.Clear();
+        OnSelectionChanged();
+        if (_previewedSourceId == sourceImageId && SourceImages.Images.FirstOrDefault(i => i.Model.Id == sourceImageId) is { } row) ShowSourceImagePreview(row);
+        HasUnsavedChanges = true;
+
+        PixelEditor.StatusText = failed.Count == 0
+            ? $"Reloaded \"{source.FileName}\" from disk: {affected.Count} asset(s) re-quantized."
+            : $"Reloaded \"{source.FileName}\" from disk: {affected.Count - failed.Count} asset(s) re-quantized; {failed.Count} kept their old picture (colours don't fit): {string.Join(", ", failed)}.";
     }
 
     /// <summary>Called (from code-behind, which owns the picker dialog) after the user confirms a new colour for a palette slot in the Next-colour picker — a single, deliberate, infrequent action (not a live-drag callback), never called more than once per dialog confirm. Mutates the shared palette object in place, so re-renders every tile/sprite using it right away, both the big preview and every one of their tree thumbnails (see RefreshThumbnailsSharingPalette) — cheap even for a full 256-asset category (each render is a handful of pixels), so this stays synchronous rather than needing a background pass.</summary>

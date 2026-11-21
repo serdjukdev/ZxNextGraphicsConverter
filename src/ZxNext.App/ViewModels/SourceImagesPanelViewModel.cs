@@ -35,6 +35,21 @@ public partial class SourceImagesPanelViewModel : ObservableObject
 
     public void RequestDeleteImage(Guid sourceImageId) => DeleteImageRequested?.Invoke(sourceImageId);
 
+    /// <summary>Raised from a row's right-click "Reload from disk".</summary>
+    public event Action<Guid>? ReloadImageRequested;
+
+    public void RequestReloadImage(Guid sourceImageId) => ReloadImageRequested?.Invoke(sourceImageId);
+
+    /// <summary>In: a reloaded source image (same id) and its pixels. Swaps the row in place, keeping its position.</summary>
+    public void ReplaceModel(SourceImage model, byte[] rgba32)
+    {
+        var index = Images.ToList().FindIndex(i => i.Model.Id == model.Id);
+        var vm = new SourceImageViewModel(model) { Thumbnail = RawBitmapRenderer.FromRgba32(model.Width, model.Height, rgba32) };
+        if (index >= 0) Images[index] = vm;
+        else Images.Add(vm);
+        if (SelectedImage?.Model.Id == model.Id) SelectedImage = vm;
+    }
+
     [RelayCommand]
     private void DeleteSelectedImage()
     {
@@ -51,7 +66,7 @@ public partial class SourceImagesPanelViewModel : ObservableObject
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using (var file = File.Create(tempPath))
             encoder.Save(file);
-        AddFile(tempPath);
+        AddFile(tempPath, rememberPath: false);
 
         if (hadNoAlpha)
         {
@@ -93,7 +108,8 @@ public partial class SourceImagesPanelViewModel : ObservableObject
         }
     }
 
-    public void AddFile(string path)
+    /// <summary>In: a file on disk; rememberPath false for a temp file (clipboard), so "Reload from disk" doesn't offer it.</summary>
+    public void AddFile(string path, bool rememberPath = true)
     {
         var decoded = _decoder.Decode(path);
         var model = new SourceImage
@@ -101,7 +117,8 @@ public partial class SourceImagesPanelViewModel : ObservableObject
             FileName = Path.GetFileNameWithoutExtension(path),
             FilePath = path,
             Width = decoded.Width,
-            Height = decoded.Height
+            Height = decoded.Height,
+            OriginalPath = rememberPath ? Path.GetFullPath(path) : null
         };
         var vm = new SourceImageViewModel(model)
         {

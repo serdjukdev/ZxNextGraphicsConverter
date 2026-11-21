@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: 'Reload from disk' on a Source Images row's right-click menu. It reads the picture again from the file it was imported from and re-quantizes every tile, sprite and Layer2 image made from it, each with its own dither and stretch, keeping names, export indices and every place that uses them. A project now remembers where each source file came from; for an image pasted from the clipboard or imported before this version it asks for the file once. A missing file, or a new picture too small for a region an asset was cut from, gives an error and changes nothing. An asset whose new colours don't fit its palette keeps its old picture and is named in the status bar.
+
 - Fixed: the Atlas Slicer's 'Skip duplicate cells' compared raw source pixels, so tiles that differ only by a shade the Next can't show (two 'black' tiles at (0,0,0) and (2,3,1), JPG noise) were imported twice. Cells are now compared after conversion to Next colours, with the dither and Stretch levels defaults from Settings, exactly as the import converts them.
 - Fixed: in 'Slice into metatile blocks' mode the dialog did not count a tile repeated inside one block (say both right-hand tiles of a 2x2 block are black) as one tile, although the import did, so fewer blocks were pre-selected than really fit. The dialog and the import now count the same way.
 - Added: the line under the Atlas Slicer preview shows how many new tiles (and new metatiles) the current selection really costs after duplicates are merged, updated at once on every checkbox, grid or selection change.

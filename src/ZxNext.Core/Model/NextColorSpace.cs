@@ -25,6 +25,18 @@ public static class NextColorSpace
     /// </summary>
     public static NextColor FindNearest(byte r8, byte g8, byte b8)
     {
+        var key = (r8 << 16) | (g8 << 8) | b8;
+        if (NearestCache.TryGetValue(key, out var cached)) return cached;
+        var found = SearchNearest(r8, g8, b8);
+        NearestCache[key] = found;
+        return found;
+    }
+
+    /// <summary>RGB24 to nearest result; an image has few distinct colours, so the 512-colour search runs once per colour.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, NextColor> NearestCache = new();
+
+    private static NextColor SearchNearest(byte r8, byte g8, byte b8)
+    {
         var best = AllColors[0];
         var bestDistance = double.MaxValue;
 

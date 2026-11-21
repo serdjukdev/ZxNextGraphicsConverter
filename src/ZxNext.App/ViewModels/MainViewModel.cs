@@ -310,7 +310,7 @@ public partial class MainViewModel : ObservableObject
 
                     if (skipDuplicateCells)
                     {
-                        var signature = Convert.ToBase64String(cellRgba);
+                        var signature = CellSignature.Of(cellRgba, rect.Width, rect.Height, new CellSignatureSettings(ditherMode, stretch)); // after Next conversion, same as the slicer dialog
                         if (!seenCellContent.Add(signature))
                         {
                             duplicatesSkipped++;
@@ -429,7 +429,7 @@ public partial class MainViewModel : ObservableObject
                     foreach (var subRect in subRects)
                     {
                         var subRgba = PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, subRect);
-                        var signature = skipDuplicateCells ? Convert.ToBase64String(subRgba) : null;
+                        var signature = skipDuplicateCells ? CellSignature.Of(subRgba, subRect.Width, subRect.Height, new CellSignatureSettings(ditherMode, stretch)) : null; // after Next conversion
 
                         if (signature is not null && seenTileSignatures.TryGetValue(signature, out var existingId))
                         {

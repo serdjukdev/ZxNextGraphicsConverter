@@ -5,6 +5,8 @@ using ZxNext.Core.Conversion;
 using ZxNext.Core.Export;
 using ZxNext.Core.Model;
 using ZxNext.Core.Project;
+using ZxNext.Core.Quantization;
+using ZxNext.Core.Settings;
 
 namespace ZxNext.App.ViewModels;
 
@@ -28,6 +30,9 @@ public partial class AtlasSlicerViewModel : ObservableObject
     /// checkbox working exactly as before.
     /// </summary>
     private readonly bool _categoryHasReservedBlankConcept;
+
+    /// <summary>Dither + stretch the import will use (Settings defaults), so duplicates are judged on Next colours exactly as the import does.</summary>
+    private readonly CellSignatureSettings _signatureSettings;
 
     private readonly int _tileCellWidth;
     private readonly int _tileCellHeight;
@@ -139,6 +144,9 @@ public partial class AtlasSlicerViewModel : ObservableObject
         _project = project;
         _category = category;
         _sourceRgba32 = sourceRgba32;
+        var settings = AppSettingsStore.Load();
+        _signatureSettings = new CellSignatureSettings(settings.DefaultDitherMode ?? DitherMode.None,
+            LevelStretch.Measure(sourceRgba32, settings.DefaultStretchMode ?? StretchMode.Off));
         _categoryAlreadyHasTransparentTile = TransparentTileDetector.CategoryAlreadyHasTransparentTile(project, category);
         _categoryHasReservedBlankConcept = category is AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp;
         // Not offered for GridSize=1: a 1x1 "block" is identical to a plain tile slice, and
@@ -232,12 +240,12 @@ public partial class AtlasSlicerViewModel : ObservableObject
         if (SliceIntoMetatileBlocks && ResolvedGridSize is { } gridSize)
         {
             if (_remainingTileCapacity == int.MaxValue && _remainingMetatileCapacity == int.MaxValue) return true;
-            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, candidate);
+            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, candidate, _signatureSettings);
             return tiles <= _remainingTileCapacity && metatiles <= _remainingMetatileCapacity;
         }
 
         if (_remainingTileCapacity == int.MaxValue) return true;
-        var used = AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, candidate);
+        var used = AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, candidate, _signatureSettings);
         return used <= _remainingTileCapacity;
     }
 
@@ -257,12 +265,12 @@ public partial class AtlasSlicerViewModel : ObservableObject
         {
             return _remainingTileCapacity < int.MaxValue || _remainingMetatileCapacity < int.MaxValue
                 ? AtlasCapacityPlanner.PlanMetatileBlockSlice(_sourceRgba32, SourceWidth, rects, gridSize,
-                    SkipDuplicateCells, _remainingTileCapacity, _remainingMetatileCapacity, seed)
+                    SkipDuplicateCells, _remainingTileCapacity, _remainingMetatileCapacity, seed, _signatureSettings)
                 : rects.Select(_ => true).ToList();
         }
 
         return _remainingTileCapacity < int.MaxValue
-            ? AtlasCapacityPlanner.PlanPlainSlice(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, _remainingTileCapacity, seed)
+            ? AtlasCapacityPlanner.PlanPlainSlice(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, _remainingTileCapacity, seed, _signatureSettings)
             : rects.Select(_ => true).ToList();
     }
 
@@ -271,6 +279,19 @@ public partial class AtlasSlicerViewModel : ObservableObject
         var includedCount = IncludedUnits.Count(u => u);
         var total = IncludedUnits.Count;
         var parts = new List<string> { $"{includedCount}/{total} selected" };
+
+        // What the selection really costs after duplicates are merged (on Next colours).
+        var rects = ComputeCellRects();
+        if (SliceIntoMetatileBlocks && ResolvedGridSize is { } gridSize)
+        {
+            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, IncludedUnits, _signatureSettings);
+            parts.Add($"{tiles} new tile(s), {metatiles} new metatile(s)");
+        }
+        else
+        {
+            parts.Add($"{AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, IncludedUnits, _signatureSettings)} new tile(s)");
+        }
+
         if (_remainingTileCapacity < int.MaxValue) parts.Add($"{_remainingTileCapacity} tile slot(s) left in category");
         if (SliceIntoMetatileBlocks && _remainingMetatileCapacity < int.MaxValue) parts.Add($"{_remainingMetatileCapacity} metatile slot(s) left");
         SelectionStatusText = string.Join(", ", parts) + ".";

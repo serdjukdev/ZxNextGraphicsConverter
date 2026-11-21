@@ -63,7 +63,7 @@
             <Button Grid.Column="2" Content="Clear selection" Margin="8,0,0,0" Click="ClearSelection_OnClick" />
         </Grid>
 
-        <CheckBox Content="Skip duplicate cells (identical pixels imported only once)"
+        <CheckBox Content="Skip duplicate cells (identical on the Next: imported only once)"
                   IsChecked="{Binding SkipDuplicateCells}" IsEnabled="{Binding CanSkipDuplicateCells}" Margin="0,8,0,0"
                   ToolTip="Off and locked when slicing into a Tile4Bpp sub-folder: those tiles are an animation frame bank, copied into tile memory as one contiguous block, so every position needs its own physical copy even when two look identical." />
 

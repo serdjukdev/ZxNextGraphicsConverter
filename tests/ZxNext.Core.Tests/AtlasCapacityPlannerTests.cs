@@ -148,9 +148,9 @@ public class AtlasCapacityPlannerTests
 
     private static (byte, byte, byte)[] DistinctColors(int blockIndex) =>
     [
-        ((byte)(blockIndex * 4 + 1), (byte)0, (byte)0), ((byte)(blockIndex * 4 + 2), (byte)0, (byte)0),
-        ((byte)(blockIndex * 4 + 3), (byte)0, (byte)0), ((byte)(blockIndex * 4 + 4), (byte)0, (byte)0)
-    ]; // 4 colours unique to this block index, never repeating across blocks
+        ((byte)36, (byte)(blockIndex * 36), (byte)0), ((byte)73, (byte)(blockIndex * 36), (byte)0),
+        ((byte)109, (byte)(blockIndex * 36), (byte)0), ((byte)146, (byte)(blockIndex * 36), (byte)0)
+    ]; // 4 colours unique to this block index (distinct Next colours too), never repeating across blocks
 
     [Fact]
     public void PlanMetatileBlockSlice_TileCapBindsFirst_SecondBlockExcluded()
@@ -170,7 +170,7 @@ public class AtlasCapacityPlannerTests
         // Both blocks use the EXACT SAME 4 colours in the EXACT SAME arrangement, so block 1 is a
         // whole-metatile duplicate of block 0 — it should cost neither a tile nor a metatile slot,
         // matching MainViewModel.ImportSlicedAsMetatilesAsync's own whole-block dedup.
-        var rgba = BuildBlockRow(2, 2, _ => [(1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0)], out var width);
+        var rgba = BuildBlockRow(2, 2, _ => [(36, 0, 0), (73, 0, 0), (109, 0, 0), (146, 0, 0)], out var width);
         var rects = BlockRects(2, 2);
 
         var plan = AtlasCapacityPlanner.PlanMetatileBlockSlice(rgba, width, rects, gridSize: 2,
@@ -187,8 +187,8 @@ public class AtlasCapacityPlannerTests
         // so its metatile composition genuinely differs from block 0's: it's not a whole-block duplicate
         // and should still cost a metatile slot. Only the metatile cap should stop block 1 here.
         var rgba = BuildBlockRow(2, 2, block => block == 0
-            ? [(1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0)]
-            : [(2, 0, 0), (1, 0, 0), (4, 0, 0), (3, 0, 0)], out var width);
+            ? [(36, 0, 0), (73, 0, 0), (109, 0, 0), (146, 0, 0)]
+            : [(73, 0, 0), (36, 0, 0), (146, 0, 0), (109, 0, 0)], out var width);
         var rects = BlockRects(2, 2);
 
         var plan = AtlasCapacityPlanner.PlanMetatileBlockSlice(rgba, width, rects, gridSize: 2,
@@ -204,7 +204,7 @@ public class AtlasCapacityPlannerTests
         // block1: the SAME 4 colours as block0. If block0's signatures were wrongly committed despite being
         // excluded, block1 would look free (0 new tiles) and wrongly fit. Correct behaviour: block1 is
         // evaluated as if block0's cells were never cut at all, so it ALSO needs 4 new tiles and is excluded.
-        var colors = new (byte, byte, byte)[] { (9, 0, 0), (8, 0, 0), (7, 0, 0), (6, 0, 0) };
+        var colors = new (byte, byte, byte)[] { (255, 0, 0), (219, 0, 0), (182, 0, 0), (146, 0, 0) };
         var rgba = BuildBlockRow(2, 2, _ => colors, out var width);
         var rects = BlockRects(2, 2);
 
@@ -220,7 +220,7 @@ public class AtlasCapacityPlannerTests
         width = 2 * 2 * TileSize;
         var height = 2 * TileSize;
         var rgba = new byte[width * height * 4]; // all zero -> block0 fully transparent by construction
-        var opaqueColors = new (byte, byte, byte)[] { (10, 0, 0), (20, 0, 0), (30, 0, 0), (40, 0, 0) };
+        var opaqueColors = new (byte, byte, byte)[] { (36, 0, 0), (73, 0, 0), (109, 0, 0), (146, 0, 0) };
         for (var cell = 0; cell < 4; cell++)
         {
             var row = cell / 2;

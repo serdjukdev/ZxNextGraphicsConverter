@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: the Atlas Slicer's 'Skip duplicate cells' compared raw source pixels, so tiles that differ only by a shade the Next can't show (two 'black' tiles at (0,0,0) and (2,3,1), JPG noise) were imported twice. Cells are now compared after conversion to Next colours, with the dither and Stretch levels defaults from Settings, exactly as the import converts them.
+- Fixed: in 'Slice into metatile blocks' mode the dialog did not count a tile repeated inside one block (say both right-hand tiles of a 2x2 block are black) as one tile, although the import did, so fewer blocks were pre-selected than really fit. The dialog and the import now count the same way.
+- Added: the line under the Atlas Slicer preview shows how many new tiles (and new metatiles) the current selection really costs after duplicates are merged, updated at once on every checkbox, grid or selection change.
+
 - Changed: each project now remembers its own export folder, saved in the project file, instead of one last folder shared by all projects. A project file copied or renamed in Explorer, or written with Save As, starts with an empty export folder, so a copy made to build other levels can't export over the original's files. Older projects ask for the folder once, on their first export.
 
 - Added: Stretch levels, in the Re-quantize dialog (one asset, a folder or a selection) under Dithering, and as a default for new imports in Settings. Before matching Next colours it stretches the source image's brightness range to the full 0-255, measured over the whole source image so tiles cut from it match. A dark or washed-out image then uses more of the 512 colours (a dark 320x256 screen went from 19 to 39). Off: as before. Together: one range for all channels, hues kept, the picture gets brighter. PerChannel: red, green and blue stretched separately, more colours, hues shift. In 16-colour categories it usually adds colours, so a tile may no longer fit its palette; the dialog says so. Saved per asset and kept on re-quantize, category rebuild and Replace image.

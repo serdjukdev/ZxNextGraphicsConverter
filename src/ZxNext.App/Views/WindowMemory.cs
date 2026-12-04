@@ -1,0 +1,87 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using ZxNext.Core.Settings;
+
+namespace ZxNext.App.Views;
+
+/// <summary>
+/// Every window except the main one (it has its own), the busy window and message boxes remembers where it
+/// was and, if it is resizable and not sized to its content, how big. Saved on close or hide, restored on
+/// open. Each list then scrolls to its selected item, so a reselected item is in view.
+/// </summary>
+public static class WindowMemory
+{
+    /// <summary>Called once at startup: hooks every window in the app.</summary>
+    public static void Register() =>
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
+
+    private static bool IsRemembered(Window window) =>
+        window != Application.Current.MainWindow && window is not BusyWindow and not ScrollableMessageWindow;
+
+    private static bool RemembersSize(Window window) =>
+        window.SizeToContent == SizeToContent.Manual && window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
+
+    /// <summary>In: a window that just loaded. Restores its geometry, hooks saving, scrolls its lists to their selection.</summary>
+    private static void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Window window || e.OriginalSource != window || !IsRemembered(window)) return;
+
+        Restore(window);
+        window.Closing += (_, _) => Save(window);
+        window.IsVisibleChanged += (_, args) => { if (args.NewValue is false) Save(window); };
+
+        window.Dispatcher.BeginInvoke(() => ScrollListsToSelection(window), DispatcherPriority.ContextIdle);
+    }
+
+    private static void Restore(Window window)
+    {
+        if (!AppSettingsStore.Load().WindowGeometries.TryGetValue(window.GetType().Name, out var g)) return;
+
+        if (RemembersSize(window) && g.Width is { } w && g.Height is { } h)
+        {
+            window.Width = Math.Max(w, window.MinWidth);
+            window.Height = Math.Max(h, window.MinHeight);
+        }
+
+        // A monitor that is gone would leave the window off screen: then it keeps its default place.
+        var width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
+            SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
+        var titleBar = new Rect(g.Left, g.Top, double.IsNaN(width) ? 200 : width, 30);
+        titleBar.Intersect(screen);
+        if (!titleBar.IsEmpty && titleBar.Width >= 100)
+        {
+            window.Left = g.Left;
+            window.Top = g.Top;
+        }
+
+        if (g.Maximized && RemembersSize(window)) window.WindowState = WindowState.Maximized;
+    }
+
+    private static void Save(Window window)
+    {
+        var maximized = window.WindowState == WindowState.Maximized;
+        var bounds = maximized ? window.RestoreBounds : new Rect(window.Left, window.Top, window.ActualWidth, window.ActualHeight);
+        if (bounds.IsEmpty || double.IsNaN(bounds.Left)) return;
+
+        var settings = AppSettingsStore.Load();
+        settings.WindowGeometries[window.GetType().Name] = new WindowGeometry
+        {
+            Left = bounds.Left,
+            Top = bounds.Top,
+            Width = RemembersSize(window) ? bounds.Width : null,
+            Height = RemembersSize(window) ? bounds.Height : null,
+            Maximized = maximized
+        };
+        AppSettingsStore.Save(settings);
+    }
+
+    /// <summary>In: a shown window. Every ListBox in it with a selected item scrolls that item into view.</summary>
+    private static void ScrollListsToSelection(DependencyObject node)
+    {
+        if (node is ListBox { SelectedItem: { } item } list) list.ScrollIntoView(item);
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++) ScrollListsToSelection(VisualTreeHelper.GetChild(node, i));
+    }
+}

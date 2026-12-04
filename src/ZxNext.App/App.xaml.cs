@@ -29,6 +29,7 @@ public partial class App : Application
             new System.Windows.Input.MouseEventHandler(OnContextMenuLostMouse), handledEventsToo: true);
         System.Windows.Input.InputManager.Current.PreProcessInput += DropMenuClosingClick;
         EventManager.RegisterClassHandler(typeof(Window), UIElement.KeyDownEvent, new System.Windows.Input.KeyEventHandler(CloseOnEscape));
+        Views.WindowMemory.Register();
 
         var services = new ServiceCollection();
         services.AddSingleton<IImageDecoder, WpfImageDecoder>();

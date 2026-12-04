@@ -325,7 +325,8 @@ public partial class ObjectEditorViewModel : ObservableObject
         RefreshSpriteFolders();   // ...which selects the first folder and fills the palette from it
         RefreshTypeRows();        // ...which also fills the Objects tab's own Type combo
         RefreshDefinitions();
-        SelectedDefinition = Definitions.FirstOrDefault();
+        var lastId = AppSettingsStore.Load().LastSelectedObjectDefinitionId;
+        SelectedDefinition = Definitions.FirstOrDefault(d => d.Id == lastId) ?? Definitions.FirstOrDefault();
     }
 
     private void RefreshDefinitions()
@@ -526,6 +527,13 @@ public partial class ObjectEditorViewModel : ObservableObject
 
     partial void OnSelectedDefinitionChanged(MapObjectDefinition? value)
     {
+        if (value is not null)
+        {
+            var settings = AppSettingsStore.Load();
+            settings.LastSelectedObjectDefinitionId = value.Id;
+            AppSettingsStore.Save(settings);
+        }
+
         _loadingSelection = true;
         DescriptionText = value?.Description ?? "";
         SelectedType = value?.TypeId is { } typeId ? _project.ObjectTypes.FirstOrDefault(t => t.Id == typeId) : null;

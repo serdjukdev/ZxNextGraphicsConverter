@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: every window remembers where it was on screen, and a resizable one also its size and whether it was maximized, between sessions. Message boxes and the busy window still open centred; a window last seen on a monitor that is gone opens in its usual place. The Object Editor reopens on the object last selected and the Metatile Editor on the metatile last selected (switching to its 4bpp or 8bpp kind), as the Map Editor already did with its map, and every list scrolls to its selected item when a window opens.
+
 - Fixed: a project could fail to open with 'Insufficient buffer size'. A source image kept a link to its file on disk until the project was saved, so an image changed on disk in the meantime (say shrunk from 1672x941 to 320x256) was saved with its old size. Importing or replacing an image now takes its own copy at once, and opening a project takes each image's size from the image itself, so a project already saved this way opens again.
 
 - Added: a Description box for every object in the Object Editor: your own notes on what the object does and its logic, in any language, several lines, edited in place, saved with the project and never exported. The Map Editor shows it in the object palette's tooltip and as a hint next to the cursor over a placed object; a new 'Show descriptions' checkbox next to 'Show grid' turns both off.

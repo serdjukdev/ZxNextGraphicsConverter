@@ -145,6 +145,14 @@ public partial class MetatileEditorViewModel : ObservableObject
         RefreshTilePalette();
         RefreshMetatileList();
         ResetDraft();
+
+        // Reopen on the metatile last worked with, switching to its kind first.
+        var lastId = AppSettingsStore.Load().LastSelectedMetatileId;
+        if (project.Metatiles.FirstOrDefault(m => m.Id == lastId && m.GridSize == DraftGridSize) is { } last)
+        {
+            if (last.Kind != SelectedKind) SelectedKind = last.Kind;
+            SelectedMetatile = Metatiles.FirstOrDefault(m => m.Metatile.Id == last.Id);
+        }
     }
 
     partial void OnSelectedKindChanged(MetatileKind value)
@@ -180,6 +188,10 @@ public partial class MetatileEditorViewModel : ObservableObject
         if (value is null) return;
 
         var metatile = value.Metatile;
+        var settings = AppSettingsStore.Load();
+        settings.LastSelectedMetatileId = metatile.Id;
+        AppSettingsStore.Save(settings);
+
         DraftName = metatile.Name;
         // metatile.GridSize is always exactly DraftGridSize (the project-wide lock — see MetatileService.Create's
         // own enforcement), so DraftCells is already the right size from the constructor's ResetDraft() call;

@@ -100,6 +100,25 @@ public class AppSettings
     /// pruned, same accepted trade-off as LastSelectedMapId's own staleness.
     /// </summary>
     public Dictionary<string, MapViewState> MapViewStates { get; set; } = [];
+
+    /// <summary>Position and size of every other window, keyed by its class name. See WindowMemory in the App.</summary>
+    public Dictionary<string, WindowGeometry> WindowGeometries { get; set; } = [];
+
+    /// <summary>The object last selected in the Object Editor, reselected on next open. A stale id just matches nothing.</summary>
+    public Guid? LastSelectedObjectDefinitionId { get; set; }
+
+    /// <summary>The metatile last selected in the Metatile Editor, reselected (with its kind) on next open. A stale id just matches nothing.</summary>
+    public Guid? LastSelectedMetatileId { get; set; }
+}
+
+/// <summary>One <see cref="AppSettings.WindowGeometries"/> entry. Width/Height are null for a window that sizes itself to its content.</summary>
+public class WindowGeometry
+{
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public double? Width { get; set; }
+    public double? Height { get; set; }
+    public bool Maximized { get; set; }
 }
 
 /// <summary>One <see cref="AppSettings.MapViewStates"/> entry — see that property's doc comment for why this lives in global settings rather than the project file.</summary>

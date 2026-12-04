@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: re-quantizing a multi-selection or a folder with dithering could leave sprites unchanged with only a 'hit palette overflow' note in the status bar, while the same sprite re-quantized alone worked. A single re-quantize first repacks the 4bpp palette bank and retries; the batch skipped that. Now each sprite the batch could not fit goes through the single-sprite path: a retry, the bank repack, and only then the Palette Overflow dialog.
+
 - Added: every window remembers where it was on screen, and a resizable one also its size and whether it was maximized, between sessions. Message boxes and the busy window still open centred; a window last seen on a monitor that is gone opens in its usual place. The Object Editor reopens on the object last selected and the Metatile Editor on the metatile last selected (switching to its 4bpp or 8bpp kind), as the Map Editor already did with its map, and every list scrolls to its selected item when a window opens.
 
 - Fixed: a project could fail to open with 'Insufficient buffer size'. A source image kept a link to its file on disk until the project was saved, so an image changed on disk in the meantime (say shrunk from 1672x941 to 320x256) was saved with its old size. Importing or replacing an image now takes its own copy at once, and opening a project takes each image's size from the image itself, so a project already saved this way opens again.

@@ -372,7 +372,8 @@ public partial class MainWindow : Window
         var dialog = new ReQuantizeWindow { DataContext = vm, Owner = this, Title = $"Re-quantize folder: {node.Name}" };
         if (dialog.ShowDialog() != true) return;
 
-        await _viewModel.ReQuantizeFolderAsync(category, folderPath, vm.SelectedDitherMode, vm.SelectedStretchMode);
+        var overflowed = await _viewModel.ReQuantizeFolderAsync(category, folderPath, vm.SelectedDitherMode, vm.SelectedStretchMode);
+        await ResolveOverflowedAsync(overflowed, vm.SelectedDitherMode, vm.SelectedStretchMode);
     }
 
     /// <summary>
@@ -389,7 +390,25 @@ public partial class MainWindow : Window
         var dialog = new ReQuantizeWindow { DataContext = vm, Owner = this, Title = $"Re-quantize {assetIds.Count} selected" };
         if (dialog.ShowDialog() != true) return;
 
-        await _viewModel.ReQuantizeSelectedAsync(assetIds, vm.SelectedDitherMode, vm.SelectedStretchMode);
+        var overflowed = await _viewModel.ReQuantizeSelectedAsync(assetIds, vm.SelectedDitherMode, vm.SelectedStretchMode);
+        await ResolveOverflowedAsync(overflowed, vm.SelectedDitherMode, vm.SelectedStretchMode);
+    }
+
+    /// <summary>
+    /// In: assets a batch re-quantize left unchanged because their new colours did not fit. Each goes
+    /// through the single-asset path: a plain retry (an earlier one may have made room), then the same
+    /// bank repack and Palette Overflow dialog a single re-quantize gets.
+    /// </summary>
+    private async Task ResolveOverflowedAsync(IReadOnlyList<Guid> assetIds, DitherMode dither, StretchMode stretch)
+    {
+        foreach (var assetId in assetIds)
+        {
+            var outcome = _viewModel.ReQuantizeAsset(assetId, dither, stretch, null);
+            if (outcome.Success || !IsPaletteFullReason(outcome.Reason)) continue;
+
+            await HandlePaletteOverflowAsync(outcome.Error ?? "Palette overflow.", outcome.Category,
+                maxColors => _viewModel.ReQuantizeAsset(assetId, dither, stretch, maxColors));
+        }
     }
 
     /// <summary>True for either "the 4bpp bank slot is full" or "the flat folder palette is full" — both get the same reduce-and-retry remediation dialog.</summary>

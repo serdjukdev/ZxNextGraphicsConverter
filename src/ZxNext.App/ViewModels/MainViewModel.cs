@@ -1036,13 +1036,14 @@ public partial class MainViewModel : ObservableObject
     /// <see cref="ProjectState.ReplaceFlatPaletteAsset"/> does per asset showed a stray extra colour
     /// appearing when run repeatedly against a palette now shared across several folders.
     /// </summary>
-    public async Task ReQuantizeFolderAsync(AssetCategory category, string folderPath, DitherMode newDitherMode, StretchMode newStretchMode)
+    /// <returns>Ids of assets left unchanged by palette overflow, for the caller to resolve one by one.</returns>
+    public async Task<List<Guid>> ReQuantizeFolderAsync(AssetCategory category, string folderPath, DitherMode newDitherMode, StretchMode newStretchMode)
     {
         var affected = _project.Assets.Where(a => a.Category == category && a.FolderPath == folderPath).ToList();
         if (affected.Count == 0)
         {
             PixelEditor.StatusText = "This folder has no tiles/sprites to re-quantize yet.";
-            return;
+            return [];
         }
 
         // A category whose sub-folders share one palette (8bpp's flat palette, Sprite4Bpp's 16-slot bank):
@@ -1057,10 +1058,10 @@ public partial class MainViewModel : ObservableObject
             PixelEditor.StatusText = failed.Count == 0
                 ? $"Re-quantized {succeeded} tile(s)/sprite(s) in this folder (dither: {newDitherMode}, stretch: {newStretchMode})."
                 : $"Re-quantized {succeeded}; {failed.Count} lost their source image and were REMOVED: {string.Join(", ", failed)}.";
-            return;
+            return [];
         }
 
-        await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing folder...", "in this folder");
+        return await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing folder...", "in this folder");
     }
 
     /// <summary>
@@ -1070,17 +1071,19 @@ public partial class MainViewModel : ObservableObject
     /// that here); same per-asset flow and overflow reporting as <see cref="ReQuantizeFolderAsync"/>,
     /// just scoped to an explicit id set instead of a whole folder.
     /// </summary>
-    public async Task ReQuantizeSelectedAsync(IReadOnlyList<Guid> assetIds, DitherMode newDitherMode, StretchMode newStretchMode)
+    /// <returns>Ids of assets left unchanged by palette overflow, for the caller to resolve one by one.</returns>
+    public async Task<List<Guid>> ReQuantizeSelectedAsync(IReadOnlyList<Guid> assetIds, DitherMode newDitherMode, StretchMode newStretchMode)
     {
         var affected = _project.Assets.Where(a => assetIds.Contains(a.Id)).ToList();
-        if (affected.Count == 0) return;
+        if (affected.Count == 0) return [];
 
         var category = affected[0].Category;
-        await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing selected...", "in the selection");
+        return await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing selected...", "in the selection");
     }
 
-    private async Task ReQuantizeAssetsAsync(List<GraphicsAsset> affected, AssetCategory category, DitherMode newDitherMode, StretchMode newStretchMode, string busyMessage, string scopeDescription)
+    private async Task<List<Guid>> ReQuantizeAssetsAsync(List<GraphicsAsset> affected, AssetCategory category, DitherMode newDitherMode, StretchMode newStretchMode, string busyMessage, string scopeDescription)
     {
+        var overflowedIds = new List<Guid>();
         await RunBusyAsync(busyMessage, async progress =>
         {
             var succeeded = 0;
@@ -1136,6 +1139,7 @@ public partial class MainViewModel : ObservableObject
                     else if (result.Reason is ImportFailureReason.PaletteOverflow or ImportFailureReason.FlatPaletteFull)
                     {
                         overflowed.Add(asset.Name);
+                        overflowedIds.Add(asset.Id);
                     }
                 }
 
@@ -1167,6 +1171,7 @@ public partial class MainViewModel : ObservableObject
                 ? $"Re-quantized {succeeded} tile(s)/sprite(s) {scopeDescription} (dither: {newDitherMode}, stretch: {newStretchMode})."
                 : $"Re-quantized {succeeded}; {string.Join("; ", problems)}.";
         });
+        return overflowedIds;
     }
 
     /// <summary>Called by the pixel editor view when a paint stroke (mouse down) starts, so every pixel touched during the drag is captured as one undo step instead of one step per pixel.</summary>

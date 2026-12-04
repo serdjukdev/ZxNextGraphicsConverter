@@ -2338,10 +2338,9 @@ public partial class MainViewModel : ObservableObject
         RebuildTreeAndFolders();
 
         SourceImages.Images.Clear();
-        foreach (var source in _project.SourceImages)
+        for (var i = 0; i < _project.SourceImages.Count; i++)
         {
-            var decoded = _decoder.Decode(source.FilePath);
-            SourceImages.AddExisting(source, decoded.Rgba32);
+            _project.SourceImages[i] = SourceImages.AddExisting(_project.SourceImages[i], _decoder.Decode(_project.SourceImages[i].FilePath));
         }
 
         ResetEditorsAfterProjectChange();
@@ -2356,16 +2355,16 @@ public partial class MainViewModel : ObservableObject
         var sources = _project.SourceImages.ToList();
         var decodedSources = await Task.Run(() =>
         {
-            var results = new List<(SourceImage Source, byte[] Rgba32)>(sources.Count);
+            var results = new List<DecodedImage>(sources.Count);
             for (var i = 0; i < sources.Count; i++)
             {
                 progress.Report(new BusyProgress($"Decoding source image {i + 1}/{sources.Count}...", i + 1, sources.Count));
-                results.Add((sources[i], _decoder.Decode(sources[i].FilePath).Rgba32));
+                results.Add(_decoder.Decode(sources[i].FilePath));
             }
             return results;
         });
 
-        foreach (var (source, rgba32) in decodedSources) SourceImages.AddExisting(source, rgba32);
+        for (var i = 0; i < sources.Count; i++) _project.SourceImages[i] = SourceImages.AddExisting(sources[i], decodedSources[i]);
 
         ResetEditorsAfterProjectChange();
     }

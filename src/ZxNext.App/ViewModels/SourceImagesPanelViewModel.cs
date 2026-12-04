@@ -111,11 +111,17 @@ public partial class SourceImagesPanelViewModel : ObservableObject
     /// <summary>In: a file on disk; rememberPath false for a temp file (clipboard), so "Reload from disk" doesn't offer it.</summary>
     public void AddFile(string path, bool rememberPath = true)
     {
-        var decoded = _decoder.Decode(path);
+        // Snapshot copy: an edit of the file on disk must not slip into the project behind its stored size.
+        var copyDir = Path.Combine(Path.GetTempPath(), "ZxNextGraphicsConverter", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(copyDir);
+        var copyPath = Path.Combine(copyDir, Path.GetFileName(path));
+        File.Copy(path, copyPath, overwrite: true);
+
+        var decoded = _decoder.Decode(copyPath);
         var model = new SourceImage
         {
             FileName = Path.GetFileNameWithoutExtension(path),
-            FilePath = path,
+            FilePath = copyPath,
             Width = decoded.Width,
             Height = decoded.Height,
             OriginalPath = rememberPath ? Path.GetFullPath(path) : null
@@ -129,13 +135,28 @@ public partial class SourceImagesPanelViewModel : ObservableObject
     }
 
     /// <summary>Used when reloading a project: shows an already-known source image without re-raising <see cref="SourceImageAdded"/> (it's already in the project).</summary>
-    public void AddExisting(SourceImage model, byte[] rgba32)
+    /// <returns>The model with the file's real size; older builds could save a file whose size differs from the stored one.</returns>
+    public SourceImage AddExisting(SourceImage model, DecodedImage decoded)
     {
+        if (model.Width != decoded.Width || model.Height != decoded.Height)
+        {
+            model = new SourceImage
+            {
+                Id = model.Id,
+                FileName = model.FileName,
+                FilePath = model.FilePath,
+                Width = decoded.Width,
+                Height = decoded.Height,
+                OriginalPath = model.OriginalPath
+            };
+        }
+
         var vm = new SourceImageViewModel(model)
         {
-            Thumbnail = RawBitmapRenderer.FromRgba32(model.Width, model.Height, rgba32)
+            Thumbnail = RawBitmapRenderer.FromRgba32(decoded.Width, decoded.Height, decoded.Rgba32)
         };
         Images.Add(vm);
+        return model;
     }
 
     /// <summary>Removes a source image row from the panel (the underlying project data removal happens in MainViewModel.DeleteSourceImage, which calls this to keep the display in sync).</summary>

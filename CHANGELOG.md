@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: a project could fail to open with 'Insufficient buffer size'. A source image kept a link to its file on disk until the project was saved, so an image changed on disk in the meantime (say shrunk from 1672x941 to 320x256) was saved with its old size. Importing or replacing an image now takes its own copy at once, and opening a project takes each image's size from the image itself, so a project already saved this way opens again.
+
 - Added: a Description box for every object in the Object Editor: your own notes on what the object does and its logic, in any language, several lines, edited in place, saved with the project and never exported. The Map Editor shows it in the object palette's tooltip and as a hint next to the cursor over a placed object; a new 'Show descriptions' checkbox next to 'Show grid' turns both off.
 
 - Changed: in the Map Editor a plain right-click drops the current selection (grid cells or sprites) and changes nothing on the map, so a new area can be selected even inside the old one, and picking another metatile or template no longer refills the old area. The batch menu on the Sprite layer and the attribute dialog for a selection on a 1x1 Tilemap moved to Shift+right-click; with nothing selected right-click works as before.

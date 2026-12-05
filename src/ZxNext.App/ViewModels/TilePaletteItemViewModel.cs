@@ -37,10 +37,13 @@ public partial class TilePaletteItemViewModel(GraphicsAsset asset, ProjectState 
 /// picture, so the palette looks like what the map will. <see cref="Preview"/> is null for an object with
 /// no sprites in it yet, which the template shows as an empty thumbnail rather than hiding the entry.
 /// </summary>
-public partial class ObjectPaletteItemViewModel(MapObjectDefinition definition, ProjectState project, MapRenderCache? cache = null) : ObservableObject
+public partial class ObjectPaletteItemViewModel(MapObjectDefinition definition, int index, ProjectState project, MapRenderCache? cache = null) : ObservableObject
 {
     public MapObjectDefinition Definition { get; } = definition;
     public string Name => Definition.Name;
+
+    /// <summary>Position in the project's object list, the order objects are exported in.</summary>
+    public int Index { get; } = index;
 
     public WriteableBitmap? Preview { get; } = cache is not null
         ? cache.GetObjectBitmapOrNull(definition, project)
@@ -61,7 +64,7 @@ public partial class ObjectPaletteItemViewModel(MapObjectDefinition definition, 
         get
         {
             var (_, _, width, height) = Definition.MeasureBounds();
-            var text = $"{Name}, {width}x{height} px ({PlacedCount} on map). Click to arm, then click the map. Hold Shift to snap to the 8x8 tile grid.";
+            var text = $"{Name}, index {Index}, {width}x{height} px ({PlacedCount} on map). Click to arm, then click the map. Hold Shift to snap to the 8x8 tile grid.";
             return ShowDescription && !string.IsNullOrWhiteSpace(Definition.Description) ? text + "\n\n" + Definition.Description.Trim() : text;
         }
     }

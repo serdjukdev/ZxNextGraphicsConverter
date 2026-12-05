@@ -1059,7 +1059,7 @@ public partial class MapEditorViewModel : ObservableObject
     private void RefreshObjectPalette()
     {
         ObjectPalette = new ObservableCollection<ObjectPaletteItemViewModel>(
-            _project.ObjectDefinitions.Select(d => new ObjectPaletteItemViewModel(d, _project, _renderCache) { ShowDescription = ShowObjectDescriptions }));
+            _project.ObjectDefinitions.Select((d, i) => new ObjectPaletteItemViewModel(d, i, _project, _renderCache) { ShowDescription = ShowObjectDescriptions }));
 
         if (ObjectPalette.Count == 0) IsObjectPaletteActive = false;
         RefreshSpriteCounts();

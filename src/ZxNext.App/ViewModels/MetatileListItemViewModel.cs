@@ -23,11 +23,17 @@ public partial class MetatileListItemViewModel(Metatile metatile, ProjectState p
 {
     public Metatile Metatile { get; } = metatile;
     public string Name => Metatile.Name;
+    /// <summary>Map Editor palette tooltip: name and the index the map stores for this metatile.</summary>
+    public string ToolTipText => $"{Name}, index {Metatile.SortIndex}";
     public string SizeLabel => $"{Metatile.GridSize}x{Metatile.GridSize}";
     public WriteableBitmap Preview { get; } = TileGridBitmapRenderer.RenderMetatile(metatile, project, cache);
 
     /// <summary>Raises a change notification for <see cref="Name"/> after an in-place rename (MetatileEditorViewModel.RenameMetatile) — the one piece of state that can now change without the whole list being rebuilt, which is deliberate: a rebuild would drop the gallery's selection and abandon any in-progress draft edit.</summary>
-    public void NotifyNameChanged() => OnPropertyChanged(nameof(Name));
+    public void NotifyNameChanged()
+    {
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(ToolTipText));
+    }
 
     /// <summary>True when any cell references a Tile8Bpp tile flagged <see cref="ZxNext.Core.Model.GraphicsAsset.IsPriority"/> — drives a small green corner marker on the thumbnail, matching the Project Tree's priority arrow and the "draws on top" Map Editor preview.</summary>
     public bool ContainsPriorityTile { get; } = metatile.Cells.Any(c => project.Assets.FirstOrDefault(a => a.Id == c.TileAssetId) is { IsPriority: true });

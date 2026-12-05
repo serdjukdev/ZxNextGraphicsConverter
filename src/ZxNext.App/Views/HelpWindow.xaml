@@ -383,6 +383,9 @@
                         <TextBlock Style="{StaticResource TermStyle}" Text="Placing an object (Sprite layer)" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="A placed object is drawn in full on the map: every sprite of every row, with each row's own pixel offset, so it looks like what it is. It brings its object's type and user byte with it (both still editable per placement afterwards), and it writes that object's measured width, height and palette into its extended bytes at export, which beats the numbers set on the object type. Everything that acts on a placement uses its REAL area, not the 16x16 of its base sprite: the click that selects or erases it, the Alt-drag marquee, the red Ctrl-erase preview, the green Shift-snap preview and the selection outline. An object with no sprites in it yet cannot be placed, and says so: a placement has to carry a real sprite for the exported spriteIndex. Deleting an object in the Object Editor leaves its placements alone, drawing as that single base sprite." />
 
+                        <TextBlock Style="{StaticResource TermStyle}" Text="Metatile and object palette: index in the tooltip" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="Hovering over a metatile in the palette shows its name and index: the number the map stores in its cells for it. Hovering over an object shows its index too: its position in the project's object list, the order objects are exported in." />
+
                         <TextBlock Style="{StaticResource TermStyle}" Text="Sprite palette: hover tooltip (Sprite layer)" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="Hovering over a sprite in the palette shows a tooltip with its name and how many objects of that type are currently placed on this map, so you can quickly check which sprites are used and how often." />
 

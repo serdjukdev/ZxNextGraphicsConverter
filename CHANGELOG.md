@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added: every window, the main one included, remembers the panel sizes you set by dragging a splitter, between sessions.
+
+- Fixed: re-quantizing a picture or reloading it from disk reset the main window's preview to fit, losing the zoom and position, which hurt most on a big Layer2 image. The preview now keeps them.
+
 - Added: the Map Editor's palette tooltips show the index: a metatile's tooltip gives its name and the index the map stores in its cells, an object's tooltip its position in the project's object list, the order objects are exported in.
 
 - Fixed: re-quantizing a multi-selection or a folder with dithering could leave sprites unchanged with only a 'hit palette overflow' note in the status bar, while the same sprite re-quantized alone worked. A single re-quantize first repacks the 4bpp palette bank and retries; the batch skipped that. Now each sprite the batch could not fit goes through the single-sprite path: a retry, the bank repack, and only then the Palette Overflow dialog.

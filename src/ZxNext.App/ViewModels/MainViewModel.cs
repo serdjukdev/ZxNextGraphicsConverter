@@ -2285,7 +2285,7 @@ public partial class MainViewModel : ObservableObject
         _previewedSourceId = null;
         ImageViewer.IsSourcePreview = false;
         ImageViewer.Bitmap = _selectedAsset is null ? null : PixelEditor.Bitmap;
-        ImageViewer.SelectedAssetName = _selectedAsset?.Name ?? "(no selection)";
+        ImageViewer.SelectedAssetName = _selectedAsset?.Name ?? ImageViewerViewModel.NoSelection;
         ImageViewer.UsageInfo = _selectedAsset is null ? null : ComputeUsageInfo(_selectedAsset);
     }
 
@@ -2296,7 +2296,7 @@ public partial class MainViewModel : ObservableObject
         _selectedAsset = null;
         _undoStack.Clear();
         ImageViewer.Bitmap = null;
-        ImageViewer.SelectedAssetName = "(no selection)";
+        ImageViewer.SelectedAssetName = ImageViewerViewModel.NoSelection;
         ImageViewer.UsageInfo = null;
         PixelEditor.Bitmap = null;
         PixelEditor.AssetWidth = 0;
@@ -2420,7 +2420,7 @@ public partial class MainViewModel : ObservableObject
         else if (node is { IsFolder: true, Category: { } category })
         {
             ImageViewer.Bitmap = null;
-            ImageViewer.SelectedAssetName = "(no selection)";
+            ImageViewer.SelectedAssetName = ImageViewerViewModel.NoSelection;
             ImageViewer.UsageInfo = null;
             PixelEditor.Bitmap = null;
             PixelEditor.AssetWidth = 0;
@@ -2458,7 +2458,7 @@ public partial class MainViewModel : ObservableObject
         else
         {
             ImageViewer.Bitmap = null;
-            ImageViewer.SelectedAssetName = "(no selection)";
+            ImageViewer.SelectedAssetName = ImageViewerViewModel.NoSelection;
             ImageViewer.UsageInfo = null;
             PixelEditor.Bitmap = null;
             PixelEditor.AssetWidth = 0;

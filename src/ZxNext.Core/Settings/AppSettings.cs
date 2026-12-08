@@ -104,11 +104,21 @@ public class AppSettings
     /// <summary>Position and size of every other window, keyed by its class name. See WindowMemory in the App.</summary>
     public Dictionary<string, WindowGeometry> WindowGeometries { get; set; } = [];
 
+    /// <summary>Column widths and row heights of every grid with a splitter, keyed "WindowClass#n" (n = grid order in the window). See WindowMemory in the App.</summary>
+    public Dictionary<string, PaneLayout> PaneLayouts { get; set; } = [];
+
     /// <summary>The object last selected in the Object Editor, reselected on next open. A stale id just matches nothing.</summary>
     public Guid? LastSelectedObjectDefinitionId { get; set; }
 
     /// <summary>The metatile last selected in the Metatile Editor, reselected (with its kind) on next open. A stale id just matches nothing.</summary>
     public Guid? LastSelectedMetatileId { get; set; }
+}
+
+/// <summary>One <see cref="AppSettings.PaneLayouts"/> entry: each column / row size as GridLength text ("300", "1.5*", "Auto").</summary>
+public class PaneLayout
+{
+    public List<string> Columns { get; set; } = [];
+    public List<string> Rows { get; set; } = [];
 }
 
 /// <summary>One <see cref="AppSettings.WindowGeometries"/> entry. Width/Height are null for a window that sizes itself to its content.</summary>

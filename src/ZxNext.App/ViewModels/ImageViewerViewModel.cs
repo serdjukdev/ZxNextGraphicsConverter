@@ -6,8 +6,11 @@ namespace ZxNext.App.ViewModels;
 /// <summary>Right-top panel: shows the selected asset's rendered bitmap, decoded on demand from its packed bytes + palette.</summary>
 public partial class ImageViewerViewModel : ObservableObject
 {
+    /// <summary>SelectedAssetName while nothing is shown.</summary>
+    public const string NoSelection = "(no selection)";
+
     [ObservableProperty]
-    private string selectedAssetName = "(no selection)";
+    private string selectedAssetName = NoSelection;
 
     [ObservableProperty]
     private WriteableBitmap? bitmap;

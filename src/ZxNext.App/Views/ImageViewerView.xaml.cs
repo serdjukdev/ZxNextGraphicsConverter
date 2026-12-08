@@ -32,14 +32,24 @@ public partial class ImageViewerView : UserControl
         };
     }
 
-    /// <summary>Another picture shown: back to fit-to-view. Keyed on the name, not the bitmap: a pixel edit re-renders the same asset and must keep the zoom.</summary>
+    /// <summary>Name of the picture the current zoom belongs to.</summary>
+    private string? _zoomedName;
+
+    /// <summary>
+    /// Another picture shown: back to fit-to-view. Keyed on the name, not the bitmap: a pixel edit re-renders the same asset and must keep the zoom.
+    /// An empty viewer keeps the zoom: re-quantize and reload drop the selection for a moment and then pick the same asset again.
+    /// </summary>
     private void Vm_OnPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ImageViewerViewModel.SelectedAssetName) or nameof(ImageViewerViewModel.IsSourcePreview)) ResetZoom();
+        if (e.PropertyName != nameof(ImageViewerViewModel.SelectedAssetName) || sender is not ImageViewerViewModel vm) return;
+        if (vm.SelectedAssetName == ImageViewerViewModel.NoSelection || vm.SelectedAssetName == _zoomedName) return;
+        ResetZoom();
+        _zoomedName = vm.SelectedAssetName;
     }
 
     private void ResetZoom()
     {
+        _zoomedName = null;
         ZoomTransform.ScaleX = ZoomTransform.ScaleY = 1;
         PanTransform.X = PanTransform.Y = 0;
     }

@@ -50,6 +50,9 @@ public partial class ProjectTreeView : UserControl
     /// <summary>Raised from a tile folder's right-click "Remove duplicate tiles..." menu item.</summary>
     public event Action<TreeNodeViewModel>? RemoveDuplicateTilesRequested;
 
+    /// <summary>Raised from a sprite/tile folder's right-click "Save atlas as PNG..." menu item.</summary>
+    public event Action<TreeNodeViewModel>? SaveAtlasRequested;
+
     /// <summary>Raised from a Tile4Bpp sub-folder's right-click "Animation target..." menu item.</summary>
     public event Action<TreeNodeViewModel>? AnimationTargetRequested;
 
@@ -684,6 +687,14 @@ public partial class ProjectTreeView : UserControl
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
+
+        // Sprite and tile folders; Layer2 images are whole pictures already.
+        if (menu.Items[15] is MenuItem saveAtlasItem)
+        {
+            saveAtlasItem.Visibility = node.IsFolder && node.Category is { } atlasCategory && !atlasCategory.IsLayer2()
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
     }
 
     private void RenameMenuItem_OnClick(object sender, RoutedEventArgs e)
@@ -801,6 +812,12 @@ public partial class ProjectTreeView : UserControl
     {
         if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: TreeNodeViewModel { IsFolder: true } node } } }) return;
         RemoveDuplicateTilesRequested?.Invoke(node);
+    }
+
+    private void SaveAtlasMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: TreeNodeViewModel { IsFolder: true } node } } }) return;
+        SaveAtlasRequested?.Invoke(node);
     }
 
     private void AnimationTargetMenuItem_OnClick(object sender, RoutedEventArgs e)

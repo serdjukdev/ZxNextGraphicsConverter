@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: 'Save atlas as PNG...' on the right-click menu of sprite and tile folders. Saves one PNG, one cell per picture in export order, pixels 1:1 in final Next colours, transparent kept, at the smallest power-of-two size that fits (10 cells of 8x8 give 32x32). A sprite folder gives its sprites; a tile folder gives its metatiles, drawn with mirror/rotate and palette override (a Tile8Bpp sub-folder: the metatiles built from its tiles); plain tiles on a 1x1 project and in Tile4Bpp animation sub-folders. The suggested file name is the folder name with slashes replaced by underscores, plus the size.
+
 - Added: 'Remove duplicate tiles...' on the right-click menu of the Tile4Bpp root and of Tile8Bpp folders. Tiles that look exactly the same (same final colours, so 4bpp tiles in different palette slots match too) become one: every metatile cell that showed a copy shows the kept tile, nothing changes on screen. Locked tiles, animation frames and animation targets are left alone. The list of copies and the tile each merges into is shown first. Not available in a 1x1 metatile project.
 
 - Changed: replacing a metatile's image merges any replaced tile that now looks exactly like another tile into it, so replacing four metatiles with the same picture leaves one set of tiles instead of four identical sets.

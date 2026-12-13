@@ -1,6 +1,8 @@
 ﻿using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZxNext.App.Rendering;
@@ -1542,6 +1544,105 @@ public partial class MainViewModel : ObservableObject
         RefreshSelectedAssetRender();
         HasUnsavedChanges = true;
         PixelEditor.StatusText = $"Removed {removed.Count} duplicate tile(s) from \"{folderNode.Name}\".";
+    }
+
+    /// <summary>
+    /// Right-click "Save atlas as PNG..." on a sprite or tile folder. One cell per picture, row by row in
+    /// export order, 1:1 pixels in final Next colours, transparent stays transparent; picture size is the
+    /// smallest power of two that fits (see <see cref="AtlasLayout"/>).
+    /// What goes in: sprites for a sprite folder; metatiles of the folder's Kind for a tile folder
+    /// (a Tile8Bpp sub-folder: the metatiles using its tiles), with cell mirror/rotate/palette override applied;
+    /// plain tiles on a 1x1 project and in Tile4Bpp sub-folders (animation frames, no metatiles there).
+    /// </summary>
+    public void SaveAtlasPng(TreeNodeViewModel folderNode)
+    {
+        if (!folderNode.IsFolder || folderNode.Category is not { } category || category.IsLayer2()) return;
+
+        var assets = (folderNode.IsCategoryRoot
+                ? _project.Assets.Where(a => a.Category == category)
+                : _project.Assets.Where(a => a.Category == category && a.FolderPath == folderNode.FolderPath))
+            .OrderBy(a => a.SortIndex)
+            .ToList();
+
+        var useMetatiles = TileDeduplicator.IsTileCategory(category)
+            && _project.MetatileGridSize != 1
+            && !category.IsRawTileBankFolder(folderNode.FolderPath ?? category.ToFolderPath());
+
+        List<BitmapSource> pictures;
+        string noun;
+        if (useMetatiles)
+        {
+            var kind = category == AssetCategory.Tile4Bpp ? MetatileKind.FourBpp : MetatileKind.EightBpp;
+            var folderTileIds = assets.Select(a => a.Id).ToHashSet();
+            pictures = _project.Metatiles
+                .Where(m => m.Kind == kind)
+                .Where(m => folderNode.IsCategoryRoot || m.Cells.Any(c => folderTileIds.Contains(c.TileAssetId)))
+                .OrderBy(m => m.SortIndex)
+                .Select(m => (BitmapSource)TileGridBitmapRenderer.RenderMetatile(m, _project))
+                .ToList();
+            noun = "metatile(s)";
+        }
+        else
+        {
+            pictures = assets.Select(a => (BitmapSource)NextBitmapRenderer.Render(a, _project)).ToList();
+            noun = category.IsSprite() ? "sprite(s)" : "tile(s)";
+        }
+
+        if (pictures.Count == 0)
+        {
+            PixelEditor.StatusText = $"Nothing to save: \"{folderNode.Name}\" has no {noun}.";
+            return;
+        }
+
+        var cellWidth = pictures.Max(p => p.PixelWidth);
+        var cellHeight = pictures.Max(p => p.PixelHeight);
+        var layout = AtlasLayout.Compute(pictures.Count, cellWidth, cellHeight);
+
+        // Folder names are paths ("tile/4bpp/images"): no slashes or other bad characters in the file name.
+        var invalid = Path.GetInvalidFileNameChars();
+        var baseName = new string(folderNode.Name.Select(ch => invalid.Contains(ch) || ch == '/' || ch == '\\' ? '_' : ch).ToArray());
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Save atlas as PNG",
+            Filter = "PNG image (*.png)|*.png",
+            DefaultExt = ".png",
+            FileName = $"{baseName}_atlas_{layout.Width}x{layout.Height}.png"
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        var stride = layout.Width * 4;
+        var bgra = new byte[stride * layout.Height];
+        for (var i = 0; i < pictures.Count; i++)
+        {
+            var picture = pictures[i];
+            var pictureStride = picture.PixelWidth * 4;
+            var pixels = new byte[pictureStride * picture.PixelHeight];
+            picture.CopyPixels(pixels, pictureStride, 0);
+
+            var left = i % layout.Columns * cellWidth;
+            var top = i / layout.Columns * cellHeight;
+            for (var y = 0; y < picture.PixelHeight; y++)
+            {
+                Buffer.BlockCopy(pixels, y * pictureStride, bgra, (top + y) * stride + left * 4, pictureStride);
+            }
+        }
+
+        var atlas = BitmapSource.Create(layout.Width, layout.Height, 96, 96, PixelFormats.Bgra32, null, bgra, stride);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(atlas));
+        try
+        {
+            using var file = File.Create(dialog.FileName);
+            encoder.Save(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show($"Could not save the atlas: {ex.Message}", "Save atlas as PNG", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        PixelEditor.StatusText = $"Saved atlas of {pictures.Count} {noun}, {layout.Columns}x{layout.Rows} cells of {cellWidth}x{cellHeight}, {layout.Width}x{layout.Height} px, to \"{Path.GetFileName(dialog.FileName)}\".";
     }
 
     /// <summary>

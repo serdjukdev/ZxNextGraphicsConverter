@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         ProjectTreeViewControl.ReQuantizeFolderRequested += OnReQuantizeFolderRequested;
         ProjectTreeViewControl.DeleteUnusedRequested += _viewModel.DeleteUnusedAssets;
         ProjectTreeViewControl.RemoveDuplicateTilesRequested += _viewModel.RemoveDuplicateTiles;
+        ProjectTreeViewControl.SaveAtlasRequested += _viewModel.SaveAtlasPng;
         ProjectTreeViewControl.AnimationTargetRequested += OnAnimationTargetRequested;
         ProjectTreeViewControl.ReplaceImageRequested += OnReplaceImageRequested;
         ProjectTreeViewControl.SetLockOnFolderRequested += _viewModel.SetLockOnFolder;

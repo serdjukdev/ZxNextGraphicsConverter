@@ -754,7 +754,25 @@ public partial class MainViewModel : ObservableObject
             return new ImportOutcome(false, result.Reason, category, detail);
         }
 
-        PixelEditor.StatusText = $"Replaced '{metatile.Name}' picture from \"{source.FileName}\" at {offsetX},{offsetY}: {result.ReplacedAssets.Count} tile(s) replaced in place, {result.CreatedAssets.Count} new tile(s).";
+        // A new piece can look exactly like a tile already in the project: merge them, so replacing
+        // several metatiles with the same picture leaves one set of tiles. 1x1 projects: skipped, see RemoveDuplicateTiles.
+        var merged = 0;
+        if (_project.MetatileGridSize != 1)
+        {
+            var touched = result.ReplacedAssets.Select(r => r.NewAsset.Id).Concat(result.CreatedAssets.Select(a => a.Id)).ToHashSet();
+            var groups = TileDeduplicator.FindGroups(_project, _project.Assets.Where(a => a.Category == category), touched);
+            if (groups.Count > 0)
+            {
+                var removed = TileDeduplicator.Apply(_project, groups);
+                foreach (var asset in removed) Tree.RemoveAssetNode(asset.Id, _project);
+                merged = removed.Count;
+                _undoStack.Clear();
+                RefreshSelectedAssetRender();
+            }
+        }
+
+        var mergedText = merged > 0 ? $", {merged} duplicate tile(s) merged into identical existing ones" : "";
+        PixelEditor.StatusText = $"Replaced '{metatile.Name}' picture from \"{source.FileName}\" at {offsetX},{offsetY}: {result.ReplacedAssets.Count} tile(s) replaced in place, {result.CreatedAssets.Count} new tile(s){mergedText}.";
         return new ImportOutcome(true, ImportFailureReason.None, category, null);
     }
 
@@ -1468,6 +1486,62 @@ public partial class MainViewModel : ObservableObject
         var impact = CascadeDeletionService.PlanAssetDeletion(_project, unused);
         ExecuteConfirmedAssetDeletion(unused, impact);
         PixelEditor.StatusText = $"Deleted {unused.Count} unused {noun}(s) from \"{folderNode.Name}\".";
+    }
+
+    /// <summary>
+    /// Right-click "Remove duplicate tiles..." on a Tile4Bpp root or a Tile8Bpp folder: tiles with the same
+    /// final colours are merged into one, metatile cells move to the kept tile. Asks first.
+    /// Not on 1x1 projects: each tile there has its own 1x1 metatile, merging would leave two metatiles on one tile.
+    /// </summary>
+    public void RemoveDuplicateTiles(TreeNodeViewModel folderNode)
+    {
+        if (!folderNode.IsFolder || folderNode.Category is not { } category || !TileDeduplicator.IsTileCategory(category)) return;
+        if (_project.MetatileGridSize == 1)
+        {
+            PixelEditor.StatusText = "Remove duplicate tiles is not available in a 1x1 metatile project.";
+            return;
+        }
+
+        var scope = folderNode.IsCategoryRoot
+            ? _project.Assets.Where(a => a.Category == category).ToList()
+            : _project.Assets.Where(a => a.Category == category && a.FolderPath == folderNode.FolderPath).ToList();
+        var groups = TileDeduplicator.FindGroups(_project, scope);
+
+        if (groups.Count == 0)
+        {
+            PixelEditor.StatusText = $"No duplicate tiles in \"{folderNode.Name}\".";
+            return;
+        }
+
+        var count = groups.Sum(g => g.Duplicates.Count);
+        var confirmLines = new List<string>
+        {
+            $"Remove {count} duplicate tile(s) from \"{folderNode.Name}\"?",
+            "",
+        };
+        foreach (var group in groups)
+        {
+            confirmLines.Add($"{string.Join(", ", group.Duplicates.Select(a => a.Name))}  ->  {group.Keeper.Name}");
+        }
+        confirmLines.Add("");
+        confirmLines.Add("Every metatile cell that showed a removed tile will show the kept one (same picture).");
+        confirmLines.Add("Locked tiles, animation frames and animation targets are left alone.");
+        confirmLines.Add("Removing renumbers the export indices of the remaining tiles: any index hardcoded in your code will need updating.");
+        confirmLines.Add("");
+        confirmLines.Add("This cannot be undone.");
+
+        if (ScrollableMessageWindow.Show(string.Join("\n", confirmLines), "Remove duplicate tiles", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var removed = TileDeduplicator.Apply(_project, groups);
+        foreach (var asset in removed) Tree.RemoveAssetNode(asset.Id, _project);
+        Tree.ClearMultiSelection();
+        _undoStack.Clear();
+        RefreshSelectedAssetRender();
+        HasUnsavedChanges = true;
+        PixelEditor.StatusText = $"Removed {removed.Count} duplicate tile(s) from \"{folderNode.Name}\".";
     }
 
     /// <summary>

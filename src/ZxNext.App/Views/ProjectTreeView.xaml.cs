@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using ZxNext.App.ViewModels;
+using ZxNext.Core.Conversion;
 using ZxNext.Core.Model;
 
 namespace ZxNext.App.Views;
@@ -45,6 +46,9 @@ public partial class ProjectTreeView : UserControl
 
     /// <summary>Raised from a folder's (category root or sub-folder) right-click "Delete unused..." menu item.</summary>
     public event Action<TreeNodeViewModel>? DeleteUnusedRequested;
+
+    /// <summary>Raised from a tile folder's right-click "Remove duplicate tiles..." menu item.</summary>
+    public event Action<TreeNodeViewModel>? RemoveDuplicateTilesRequested;
 
     /// <summary>Raised from a Tile4Bpp sub-folder's right-click "Animation target..." menu item.</summary>
     public event Action<TreeNodeViewModel>? AnimationTargetRequested;
@@ -671,6 +675,15 @@ public partial class ProjectTreeView : UserControl
         {
             replaceImageItem.Visibility = isLeaf && !isBulkTarget && !node.IsReservedBlank ? Visibility.Visible : Visibility.Collapsed;
         }
+
+        // Tile categories only; Tile4Bpp sub-folders hold animation frames, never merged.
+        if (menu.Items[14] is MenuItem removeDuplicatesItem)
+        {
+            removeDuplicatesItem.Visibility = node.IsFolder && node.Category is { } dupCategory
+                && TileDeduplicator.IsTileCategory(dupCategory) && !dupCategory.IsRawTileBankFolder(node.FolderPath ?? "")
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
     }
 
     private void RenameMenuItem_OnClick(object sender, RoutedEventArgs e)
@@ -782,6 +795,12 @@ public partial class ProjectTreeView : UserControl
     {
         if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: TreeNodeViewModel { IsFolder: true } node } } }) return;
         DeleteUnusedRequested?.Invoke(node);
+    }
+
+    private void RemoveDuplicateTilesMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: TreeNodeViewModel { IsFolder: true } node } } }) return;
+        RemoveDuplicateTilesRequested?.Invoke(node);
     }
 
     private void AnimationTargetMenuItem_OnClick(object sender, RoutedEventArgs e)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added: 'Remove duplicate tiles...' on the right-click menu of the Tile4Bpp root and of Tile8Bpp folders. Tiles that look exactly the same (same final colours, so 4bpp tiles in different palette slots match too) become one: every metatile cell that showed a copy shows the kept tile, nothing changes on screen. Locked tiles, animation frames and animation targets are left alone. The list of copies and the tile each merges into is shown first. Not available in a 1x1 metatile project.
+
+- Changed: replacing a metatile's image merges any replaced tile that now looks exactly like another tile into it, so replacing four metatiles with the same picture leaves one set of tiles instead of four identical sets.
+
 - Added: every window, the main one included, remembers the panel sizes you set by dragging a splitter, between sessions.
 
 - Fixed: re-quantizing a picture or reloading it from disk reset the main window's preview to fit, losing the zoom and position, which hurt most on a big Layer2 image. The preview now keeps them.

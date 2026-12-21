@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: replacing a metatile's image also changed every other metatile built from the same tiles, for example after three metatiles were given the same picture and their tiles were merged. Now only the chosen metatile changes: a tile another metatile uses is left alone and the chosen one gets a new tile. The confirmation says how many new tiles are created, and warns when a cell stops being animated because of it.
+
+- Fixed: replacing a metatile's image failed on a cell that needed a new tile when its new piece was fully transparent. The cell now becomes blank.
+
 - Added: slicing into a Tile4Bpp sub-folder (animation tiles) now works in whole frames. A new 'Frame size, tiles' field sets the frame (2x2, 3x3, 4x2...), one click picks a whole frame, and tiles are stored frame by frame, so frames standing side by side in the picture no longer get mixed up. Transparent tiles are selected by default, and a frame with a tile that fails to import is left out whole.
 
 - Added: 'Skip duplicate tiles and export a frame table' when slicing into a Tile4Bpp sub-folder. Duplicates are looked for in that sub-folder only, earlier slices included, and the export writes tm_frames_<folder>: the tile indices of every frame, next to the folder's labels in the Tile4Bpp asm. Works with and without an animation target.

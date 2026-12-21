@@ -199,22 +199,93 @@ public class MetatileImageReplacerTests
         var a = ImportTile(project, "a", SolidTile((200, 10, 10)));
         var b = ImportTile(project, "b", SolidTile((10, 200, 10)));
         var metatile = AddMetatile(project, "platform", [a.Id, b.Id, b.Id, blank.Id]);
-        AddMetatile(project, "elsewhere", [a.Id, a.Id, a.Id, a.Id]);
+        var elsewhere = AddMetatile(project, "elsewhere", [a.Id, a.Id, a.Id, a.Id]);
 
         var sheet = CellColouredSheet(16, 16);
         var plan = MetatileImageReplacer.Plan(project, metatile, sheet, 16, 16, 0, 0);
 
         Assert.Equal(16, plan.FootprintWidth);
         Assert.Equal(16, plan.FootprintHeight);
-        Assert.Equal(2, plan.TilesReplacedInPlace);      // a, and b once
+        Assert.Equal(1, plan.TilesReplacedInPlace);      // b once
+        Assert.Equal(1, plan.NewTilesForOtherMetatiles); // a stays for 'elsewhere'
         Assert.Equal(1, plan.NewTilesForSharedCells);    // b's second cell wants a different picture
         Assert.Equal(1, plan.NewTilesForBlankCells);     // the blank cell's piece is not transparent
         Assert.Equal(0, plan.BlankCellsLeftBlank);
-        Assert.Equal(["elsewhere"], plan.OtherMetatilesAffected);
+        Assert.Equal(["elsewhere"], plan.OtherMetatilesKept);
 
         var result = MetatileImageReplacer.Apply(project, metatile, MakeSource("sheet", 16, 16), sheet, 16, 16, 0, 0);
         Assert.Equal(plan.TilesReplacedInPlace, result.ReplacedAssets.Count);
-        Assert.Equal(plan.NewTilesForSharedCells + plan.NewTilesForBlankCells, result.CreatedAssets.Count);
+        Assert.Equal(plan.NewTilesForSharedCells + plan.NewTilesForBlankCells + plan.NewTilesForOtherMetatiles, result.CreatedAssets.Count);
+        Assert.All(elsewhere.Cells, c => Assert.Equal(a.Id, c.TileAssetId));
+        Assert.Same(a, project.Assets.Single(x => x.Id == a.Id));
+    }
+
+    [Theory]
+    [InlineData(AssetCategory.Tile4Bpp)]
+    [InlineData(AssetCategory.Tile8Bpp)]
+    public void ThreeMetatilesOnTheSameTiles_ReplacingOne_LeavesTheOthersLookingTheSame(AssetCategory category)
+    {
+        var project = new ProjectState { MetatileGridSize = 2 };
+        var tiles = Enumerable.Range(0, 4)
+            .Select(i => ImportTile(project, $"tile{i}", SolidTile(((byte)(20 + i * 60), 40, 200)), category))
+            .ToList();
+        var metatiles = Enumerable.Range(0, 3).Select(i => new Metatile
+        {
+            Name = $"m{i}",
+            Kind = category == AssetCategory.Tile4Bpp ? MetatileKind.FourBpp : MetatileKind.EightBpp,
+            GridSize = 2,
+            Cells = tiles.Select(t => new MetatileCell { TileAssetId = t.Id }).ToList(),
+            SortIndex = i
+        }).ToList();
+        project.Metatiles.AddRange(metatiles);
+        string Look(Metatile m) => string.Join("|", m.Cells.Select(c =>
+            TileDeduplicator.SignatureOf(project, project.Assets.Single(a => a.Id == c.TileAssetId))));
+        var before = Look(metatiles[0]);
+
+        var result = MetatileImageReplacer.Apply(project, metatiles[1], MakeSource("sheet", 16, 16), CellColouredSheet(16, 16), 16, 16, 0, 0);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.Empty(result.ReplacedAssets);
+        Assert.Equal(4, result.CreatedAssets.Count);
+        Assert.Equal(before, Look(metatiles[0]));
+        Assert.Equal(before, Look(metatiles[2]));
+        Assert.NotEqual(before, Look(metatiles[1]));
+
+        // Now it has its own tiles, so the next replacement is in place again.
+        var again = MetatileImageReplacer.Apply(project, metatiles[1], MakeSource("sheet", 16, 16), CellColouredSheet(16, 16), 16, 16, 0, 0);
+        Assert.Equal(4, again.ReplacedAssets.Count);
+        Assert.Empty(again.CreatedAssets);
+    }
+
+    [Fact]
+    public void ATransparentPieceOnATileAnotherMetatileUses_SetsTheCellToBlank()
+    {
+        var project = new ProjectState { MetatileGridSize = 2 };
+        var a = ImportTile(project, "a", SolidTile((200, 10, 10)));
+        var metatile = AddMetatile(project, "platform", [a.Id, a.Id, a.Id, a.Id]);
+        AddMetatile(project, "elsewhere", [a.Id, a.Id, a.Id, a.Id]);
+
+        Assert.Equal(4, MetatileImageReplacer.Plan(project, metatile, FullyTransparent(16, 16), 16, 16, 0, 0).CellsSetToBlank);
+        var result = MetatileImageReplacer.Apply(project, metatile, MakeSource("empty", 16, 16), FullyTransparent(16, 16), 16, 16, 0, 0);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.All(metatile.Cells, c => Assert.True(project.Assets.Single(x => x.Id == c.TileAssetId).IsReservedBlank));
+        Assert.Same(a, project.Assets.Single(x => x.Id == a.Id));
+    }
+
+    [Fact]
+    public void InA1x1Project_TheNewTileGetsNoExtraMetatile()
+    {
+        var project = new ProjectState { MetatileGridSize = 1 };
+        var a = ImportTile(project, "a", SolidTile((200, 10, 10)));
+        var second = AddMetatile(project, "second", [a.Id], gridSize: 1);
+        var count = project.Metatiles.Count;
+
+        var result = MetatileImageReplacer.Apply(project, second, MakeSource("sheet", 8, 8), CellColouredSheet(8, 8), 8, 8, 0, 0);
+
+        Assert.True(result.Success, string.Join("; ", result.Errors));
+        Assert.Equal(count, project.Metatiles.Count);
+        Assert.NotEqual(a.Id, second.Cells[0].TileAssetId);
     }
 
     [Fact]

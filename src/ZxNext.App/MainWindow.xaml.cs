@@ -695,9 +695,17 @@ public partial class MainWindow : Window
         {
             lines.Add($"Mirror/rotate is cleared on {plan.TransformsCleared} cell(s): the new pieces are written the right way round instead of being flipped by hardware.");
         }
-        if (plan.OtherMetatilesAffected.Count > 0)
+        if (plan.NewTilesForOtherMetatiles > 0)
         {
-            lines.Add($"These tiles are used by {plan.OtherMetatilesAffected.Count} other metatile(s) too, which change with them: {string.Join(", ", plan.OtherMetatilesAffected)}.");
+            lines.Add($"{plan.NewTilesForOtherMetatiles} new tile(s) will be created: the current ones are used by {plan.OtherMetatilesKept.Count} other metatile(s) too, which keep their picture: {string.Join(", ", plan.OtherMetatilesKept)}.");
+        }
+        if (plan.CellsSetToBlank > 0)
+        {
+            lines.Add($"{plan.CellsSetToBlank} cell(s) become blank: their new piece is fully transparent.");
+        }
+        if (plan.CellsLeavingAnimation > 0)
+        {
+            lines.Add($"{plan.CellsLeavingAnimation} cell(s) stop being animated in this metatile: the animation keeps replacing the old tiles, not the new ones.");
         }
         lines.Add("Colours are re-converted from scratch, so a 4bpp tile can end up in a different palette slot than before.");
         lines.Add("");

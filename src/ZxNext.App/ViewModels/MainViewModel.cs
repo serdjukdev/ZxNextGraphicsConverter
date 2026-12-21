@@ -777,8 +777,8 @@ public partial class MainViewModel : ObservableObject
                 _undoStack.Clear();
                 OnSelectionChanged();
             }
-            HasUnsavedChanges = true;
         }
+        HasUnsavedChanges = true; // also when cells were only switched to the blank tile
 
         if (!result.Success)
         {

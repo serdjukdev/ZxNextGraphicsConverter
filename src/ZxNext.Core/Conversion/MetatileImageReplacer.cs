@@ -20,8 +20,14 @@ public record MetatileImageReplacementPlan(
     int BlankCellsLeftBlank,
     /// <summary>Cells whose mirror/rotate flags get cleared, because the new piece is written the right way round rather than being flipped by hardware.</summary>
     int TransformsCleared,
-    /// <summary>Names of OTHER metatiles built from at least one of the tiles being replaced. Substituting a tile's pixels is global, so those metatiles change too. Information, not an error.</summary>
-    IReadOnlyList<string> OtherMetatilesAffected);
+    /// <summary>Cells that get a new tile because another metatile shows their current one, which stays as it is.</summary>
+    int NewTilesForOtherMetatiles,
+    /// <summary>Names of the metatiles sharing those tiles. They keep their picture.</summary>
+    IReadOnlyList<string> OtherMetatilesKept,
+    /// <summary>Cells whose new piece is fully transparent and whose tile must stay: they show the reserved blank tile instead.</summary>
+    int CellsSetToBlank,
+    /// <summary>Cells that move off a tile a folder's animation frames overwrite, so they stop being animated.</summary>
+    int CellsLeavingAnimation);
 
 /// <summary>The outcome of actually applying a replacement. <paramref name="ReplacedAssets"/> and <paramref name="CreatedAssets"/> are what a UI layer needs to resync its own asset list/tree.</summary>
 public record MetatileImageReplacementResult(
@@ -40,13 +46,15 @@ public record MetatileImageReplacementResult(
 /// composition.
 ///
 /// <para>
-/// Three cases a metatile has and a single tile doesn't, all decided identically by <see cref="BuildSteps"/>
+/// Cases a metatile has and a single tile doesn't, all decided identically by <see cref="BuildSteps"/>
 /// so that <see cref="Plan"/> and <see cref="Apply"/> can never disagree:
 /// </para>
 /// <list type="bullet">
 /// <item>Two cells sharing ONE tile. If both pieces are pixel-identical the shared tile is simply replaced
 /// once; if they differ, one tile cannot show both, so the first cell replaces the shared tile and each
 /// later cell gets a new tile of its own, appended (which moves no existing export index).</item>
+/// <item>A tile another metatile shows too. That tile is left alone and the cell gets a new one, so only the
+/// metatile being edited changes. Identical tiles are merged afterwards by the caller.</item>
 /// <item>A cell showing the reserved blank tile. That tile is the project-wide "nothing here" pattern at
 /// export index 0 and must never be overwritten: a transparent piece leaves the cell alone, a non-transparent
 /// one gets its own new tile.</item>
@@ -64,6 +72,9 @@ public static class MetatileImageReplacer
 
         /// <summary>Import a brand-new tile for this cell and repoint the cell at it.</summary>
         NewTile,
+
+        /// <summary>Repoint the cell at the reserved blank: its new piece is fully transparent and its old tile must stay.</summary>
+        UseBlank,
 
         /// <summary>Nothing to do: a blank cell staying blank, or a cell whose shared tile an earlier cell already replaced with the identical piece.</summary>
         None
@@ -88,16 +99,17 @@ public static class MetatileImageReplacer
         var steps = BuildSteps(project, metatile, sourceRgba32, sourceWidth, sourceHeight, offsetX, offsetY);
         var (footprintWidth, footprintHeight) = FootprintOf(metatile);
 
-        var replacedTileIds = steps
-            .Where(s => s.Action == CellAction.ReplaceTile && s.Tile is not null)
-            .Select(s => s.Tile!.Id)
-            .ToHashSet();
+        var sharedTileIds = TilesOfOtherMetatiles(project, metatile);
+        bool IsSharedOutside(CellStep s) => s.Tile is { IsReservedBlank: false } tile && sharedTileIds.Contains(tile.Id);
+        var keptTileIds = steps.Where(IsSharedOutside).Select(s => s.Tile!.Id).ToHashSet();
 
         var others = project.Metatiles
-            .Where(m => m.Id != metatile.Id && m.Cells.Any(c => replacedTileIds.Contains(c.TileAssetId)))
+            .Where(m => m.Id != metatile.Id && m.Cells.Any(c => keptTileIds.Contains(c.TileAssetId)))
             .OrderBy(m => m.SortIndex)
             .Select(m => m.Name)
             .ToList();
+
+        var animatedTileIds = project.TileAnimations.SelectMany(a => a.TargetTileIds).ToHashSet();
 
         var transformsCleared = steps.Count(s => s.Action != CellAction.None && HasTransform(metatile.Cells[s.Index]));
 
@@ -105,11 +117,14 @@ public static class MetatileImageReplacer
             footprintWidth,
             footprintHeight,
             steps.Count(s => s.Action == CellAction.ReplaceTile),
-            steps.Count(s => s.Action == CellAction.NewTile && s.Tile is not null && !s.Tile.IsReservedBlank),
+            steps.Count(s => s.Action == CellAction.NewTile && s.Tile is not null && !s.Tile.IsReservedBlank && !IsSharedOutside(s)),
             steps.Count(s => s.Action == CellAction.NewTile && (s.Tile is null || s.Tile.IsReservedBlank)),
             steps.Count(s => s.Action == CellAction.None && s.Tile is not null && s.Tile.IsReservedBlank),
             transformsCleared,
-            others);
+            steps.Count(s => s.Action == CellAction.NewTile && IsSharedOutside(s)),
+            others,
+            steps.Count(s => s.Action == CellAction.UseBlank),
+            steps.Count(s => s.Action is CellAction.NewTile or CellAction.UseBlank && s.Tile is not null && animatedTileIds.Contains(s.Tile.Id)));
     }
 
     /// <summary>
@@ -146,6 +161,14 @@ public static class MetatileImageReplacer
 
             if (step.Action == CellAction.None) continue;
 
+            if (step.Action == CellAction.UseBlank)
+            {
+                cell.TileAssetId = ReservedBlankAssetService.EnsureBlankTile(project, category).Id;
+                cell.PaletteSlotOverride = null;
+                ClearTransform(cell);
+                continue;
+            }
+
             if (step.Action == CellAction.ReplaceTile && step.Tile is { } tile)
             {
                 // Same shape as a single tile's re-quantize/replace: the import reuses the tile's own id,
@@ -174,9 +197,10 @@ public static class MetatileImageReplacer
                 continue;
             }
 
-            // A new tile for this cell: either its old tile was the reserved blank (never overwritten) or
-            // it shares a tile with an earlier cell that needs a different picture. Appended, so no
+            // A new tile for this cell: its old one is the reserved blank, or is shared with an earlier cell
+            // or another metatile. It takes the old tile's conversion settings, and is appended, so no
             // existing tile's export index moves.
+            var settings = step.Tile is { IsReservedBlank: false } ? step.Tile : null;
             var newSource = new SourceImage
             {
                 Id = source.Id,
@@ -186,14 +210,21 @@ public static class MetatileImageReplacer
                 Height = tileHeight
             };
 
-            var newResult = AssetImporter.Import(project, newSource, step.Rgba, category, newTileFolder, DitherMode.None, maxColors,
-                step.Rect.X, step.Rect.Y);
+            var newResult = AssetImporter.Import(project, newSource, step.Rgba, category, newTileFolder, settings?.DitherMode ?? DitherMode.None, maxColors,
+                step.Rect.X, step.Rect.Y, priority: settings?.IsPriority ?? false,
+                stretch: settings is null ? default : LevelStretch.Measure(sourceRgba32, settings.StretchMode));
 
             if (!newResult.Success || newResult.Asset is null)
             {
                 errors.Add($"cell {step.Index + 1} (new tile): {newResult.Error}");
                 if (firstFailureReason == ImportFailureReason.None) firstFailureReason = newResult.Reason;
                 continue;
+            }
+
+            // A 1x1 project's import also builds a metatile for the new tile: not wanted, this metatile shows it.
+            if (project.MetatileGridSize == 1)
+            {
+                project.Metatiles.RemoveAll(m => m.Id != metatile.Id && m.Cells.Any(c => c.TileAssetId == newResult.Asset.Id));
             }
 
             cell.TileAssetId = newResult.Asset.Id;
@@ -218,6 +249,7 @@ public static class MetatileImageReplacer
         // Which tile id an earlier cell of THIS metatile already claimed, and with which pixels: a second
         // cell on the same tile is only free to reuse that replacement if its own piece is identical.
         var claimed = new Dictionary<Guid, byte[]>();
+        var sharedTileIds = TilesOfOtherMetatiles(project, metatile);
 
         for (var index = 0; index < metatile.Cells.Count; index++)
         {
@@ -242,9 +274,15 @@ public static class MetatileImageReplacer
             {
                 action = IsFullyTransparent(rgba) ? CellAction.None : CellAction.NewTile;
             }
+            else if (sharedTileIds.Contains(tile.Id))
+            {
+                action = IsFullyTransparent(rgba) ? CellAction.UseBlank : CellAction.NewTile;
+            }
             else if (claimed.TryGetValue(tile.Id, out var alreadyWritten))
             {
-                action = alreadyWritten.AsSpan().SequenceEqual(rgba) ? CellAction.None : CellAction.NewTile;
+                action = alreadyWritten.AsSpan().SequenceEqual(rgba) ? CellAction.None
+                    : IsFullyTransparent(rgba) ? CellAction.UseBlank
+                    : CellAction.NewTile;
             }
             else
             {
@@ -258,6 +296,10 @@ public static class MetatileImageReplacer
         return steps;
     }
 
+    /// <summary>Every tile some other metatile shows.</summary>
+    private static HashSet<Guid> TilesOfOtherMetatiles(ProjectState project, Metatile metatile) =>
+        project.Metatiles.Where(m => m.Id != metatile.Id).SelectMany(m => m.Cells).Select(c => c.TileAssetId).ToHashSet();
+
     private static bool HasTransform(MetatileCell cell) => cell.MirrorX || cell.MirrorY || cell.Rotate;
 
     private static void ClearTransform(MetatileCell cell)
@@ -267,11 +309,12 @@ public static class MetatileImageReplacer
         cell.Rotate = false;
     }
 
+    /// <summary>Same threshold as <see cref="AssetImporter"/>, which refuses a new tile with no visible pixel.</summary>
     private static bool IsFullyTransparent(byte[] rgba32)
     {
         for (var i = 3; i < rgba32.Length; i += 4)
         {
-            if (rgba32[i] != 0) return false;
+            if (rgba32[i] >= 128) return false;
         }
         return true;
     }

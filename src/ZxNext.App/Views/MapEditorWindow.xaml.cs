@@ -88,7 +88,7 @@ public partial class MapEditorWindow : Window
         if (DataContext is not MapEditorViewModel vm) return;
 
         // Tool keys B / G / M: plain letters, so never while a text box has the keyboard.
-        if (Keyboard.Modifiers == ModifierKeys.None && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase)
+        if (Keyboard.Modifiers == ModifierKeys.None && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly: false })
         {
             if (e.Key == Shortcuts.BrushToolKey) { vm.SelectBrushToolCommand.Execute(null); e.Handled = true; return; }
             if (e.Key == Shortcuts.FillToolKey) { vm.SelectFillToolCommand.Execute(null); e.Handled = true; return; }
@@ -96,7 +96,7 @@ public partial class MapEditorWindow : Window
         }
 
         if (e.Key != Shortcuts.PasteKey || Keyboard.Modifiers != Shortcuts.PasteModifiers) return;
-        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) return; // Ctrl+V in a text box pastes text
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase { IsReadOnly: false }) return; // Ctrl+V in a text box pastes text
 
         vm.PasteClipboardAt((int)_lastCursorPixel.X, (int)_lastCursorPixel.Y);
         e.Handled = true;

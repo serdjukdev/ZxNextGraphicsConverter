@@ -48,8 +48,18 @@
             </StackPanel>
         </Grid>
 
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding CanEditFrameSize}"
+                    Visibility="{Binding IsFrameMode, Converter={StaticResource BoolToVis}}"
+                    ToolTip="Size of one animation frame, in 8x8 tiles. Frames are cut left to right, top to bottom, and so are the tiles inside each frame. Locked when the folder already has a frame table or an animation target: use another sub-folder for another size."
+                    ToolTipService.ShowOnDisabled="True">
+            <TextBlock Text="Frame size, tiles:" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBox Text="{Binding FrameWidthTiles, UpdateSourceTrigger=PropertyChanged}" Width="40" />
+            <TextBlock Text="x" VerticalAlignment="Center" Margin="6,0" />
+            <TextBox Text="{Binding FrameHeightTiles, UpdateSourceTrigger=PropertyChanged}" Width="40" />
+        </StackPanel>
+
         <TextBlock Margin="0,10,0,0" FontWeight="Bold">
-            <Run Text="Cells found: " /><Run Text="{Binding CellCount, Mode=OneWay}" />
+            <Run Text="{Binding UnitsFoundLabel, Mode=OneWay}" /><Run Text="{Binding CellCount, Mode=OneWay}" />
         </TextBlock>
 
         <Grid Margin="0,6,0,0">
@@ -58,14 +68,14 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="{Binding SelectionStatusText}" VerticalAlignment="Center" />
+            <TextBox Grid.Column="0" Text="{Binding SelectionStatusText, Mode=OneWay}" Style="{StaticResource CopyableTextStyle}" MaxWidth="330" HorizontalAlignment="Left" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Select all that fit" Margin="8,0,0,0" Click="SelectAllThatFit_OnClick" />
             <Button Grid.Column="2" Content="Clear selection" Margin="8,0,0,0" Click="ClearSelection_OnClick" />
         </Grid>
 
-        <CheckBox Content="Skip duplicate cells (identical on the Next: imported only once)"
-                  IsChecked="{Binding SkipDuplicateCells}" IsEnabled="{Binding CanSkipDuplicateCells}" Margin="0,8,0,0"
-                  ToolTip="Off and locked when slicing into a Tile4Bpp sub-folder: those tiles are an animation frame bank, copied into tile memory as one contiguous block, so every position needs its own physical copy even when two look identical." />
+        <CheckBox Content="{Binding SkipDuplicatesLabel}"
+                  IsChecked="{Binding SkipDuplicateCells}" Margin="0,8,0,0"
+                  ToolTip="Compared after conversion to Next colours. In a Tile4Bpp sub-folder duplicates are looked for in that folder only, and the export adds a table of which tiles each frame is built from." />
 
         <CheckBox Content="Pad incomplete edge cells with transparency" IsChecked="{Binding PadIncompleteEdgeCells}" Margin="0,8,0,0"
                   Visibility="{Binding CanPadIncompleteEdgeCells, Converter={StaticResource BoolToVis}}"

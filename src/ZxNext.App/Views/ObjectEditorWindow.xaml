@@ -12,7 +12,7 @@
         WindowStartupLocation="CenterOwner">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <Style x:Key="EditorStatusTextStyle" TargetType="TextBlock">
+        <Style x:Key="EditorStatusTextStyle" TargetType="TextBox" BasedOn="{StaticResource CopyableTextStyle}">
             <Setter Property="Foreground" Value="#1A7A1A" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsStatusError}" Value="True">
@@ -487,7 +487,7 @@
             </Border>
         </DockPanel>
 
-        <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding StatusText}" Style="{StaticResource EditorStatusTextStyle}"
+        <TextBox Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding StatusText, Mode=OneWay}" Style="{StaticResource EditorStatusTextStyle}"
                    TextWrapping="Wrap" Margin="0,8,0,0" />
 
         <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">

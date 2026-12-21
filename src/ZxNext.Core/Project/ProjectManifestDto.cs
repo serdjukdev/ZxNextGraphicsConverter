@@ -24,6 +24,7 @@ public class ProjectManifestDto
     // Absent in a project saved before named objects existed, which just means the project has none.
     public List<MapObjectDefinitionDto>? ObjectDefinitions { get; set; }
     public List<TileAnimationDto> TileAnimations { get; set; } = [];
+    public List<TileFrameTableDto> TileFrameTables { get; set; } = [];
 
     /// <summary>Null in project files saved before this field existed — <see cref="ProjectService.Load"/> infers it from whatever GridSize any already-saved metatile/map happens to use, if any.</summary>
     public int? MetatileGridSize { get; set; }
@@ -44,6 +45,15 @@ public class TileAnimationDto
     public string FolderPath { get; set; } = "";
     public List<Guid> TargetTileIds { get; set; } = [];
     public Guid? SourceMetatileId { get; set; }
+}
+
+/// <summary>See <see cref="Model.TileFrameTable"/>. Absent in older projects.</summary>
+public class TileFrameTableDto
+{
+    public string FolderPath { get; set; } = "";
+    public int FrameColumns { get; set; }
+    public int FrameRows { get; set; }
+    public List<Guid> TileIds { get; set; } = [];
 }
 
 public class SourceImageDto

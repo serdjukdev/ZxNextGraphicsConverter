@@ -148,6 +148,17 @@ public static class ProjectService
                 });
             }
 
+            foreach (var table in project.TileFrameTables)
+            {
+                dto.TileFrameTables.Add(new TileFrameTableDto
+                {
+                    FolderPath = table.FolderPath,
+                    FrameColumns = table.FrameColumns,
+                    FrameRows = table.FrameRows,
+                    TileIds = table.TileIds.ToList()
+                });
+            }
+
             foreach (var animation in project.TileAnimations)
             {
                 dto.TileAnimations.Add(new TileAnimationDto
@@ -367,6 +378,17 @@ public static class ProjectService
                 Height = t.Height,
                 MetatileIndices = t.MetatileIndices,
                 CellAttributes = t.CellAttributes
+            });
+        }
+
+        foreach (var t in dto.TileFrameTables)
+        {
+            project.TileFrameTables.Add(new TileFrameTable
+            {
+                FolderPath = t.FolderPath,
+                FrameColumns = t.FrameColumns,
+                FrameRows = t.FrameRows,
+                TileIds = t.TileIds.ToList()
             });
         }
 

@@ -8,7 +8,7 @@
              mc:Ignorable="d">
     <Border BorderBrush="#333" BorderThickness="1" Margin="4">
         <DockPanel>
-            <TextBlock DockPanel.Dock="Bottom" Text="{Binding StatusText}" FontSize="11" TextWrapping="Wrap" Margin="4" />
+            <TextBox DockPanel.Dock="Bottom" Text="{Binding StatusText, Mode=OneWay}" Style="{StaticResource CopyableTextStyle}" FontSize="11" Margin="4" />
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <Grid x:Name="CanvasHost" Background="#DDD"
                       MouseLeftButtonDown="CanvasHost_OnMouseLeftButtonDown"

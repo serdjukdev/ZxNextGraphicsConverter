@@ -31,7 +31,7 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="StatusTextStyle" TargetType="TextBlock">
+        <Style x:Key="StatusTextStyle" TargetType="TextBox" BasedOn="{StaticResource CopyableTextStyle}">
             <Setter Property="Foreground" Value="#1A7A1A" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsStatusError}" Value="True">
@@ -114,7 +114,7 @@
                 <Button Content="Resize..." Click="ResizeMap_OnClick" />
                 <Button Content="Trim" Command="{Binding TrimCommand}" Margin="0" />
             </UniformGrid>
-            <TextBlock Grid.Row="4" Text="{Binding StatusText}" Style="{StaticResource StatusTextStyle}" TextWrapping="Wrap" MinHeight="16" Margin="0,8,0,0" />
+            <TextBox Grid.Row="4" Text="{Binding StatusText, Mode=OneWay}" Style="{StaticResource StatusTextStyle}" TextWrapping="Wrap" MinHeight="16" Margin="0,8,0,0" />
         </Grid>
 
         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#CCC"

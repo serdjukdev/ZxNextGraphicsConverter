@@ -47,7 +47,11 @@ public static class AssetImporter
         int? sourceCropHeight = null,
         bool priority = false,
         // Brightness stretch measured over the WHOLE source image (see LevelStretch); default = Off.
-        LevelStretch stretch = default)
+        LevelStretch stretch = default,
+        // Tile4Bpp sub-folder: the palette already chosen for the whole folder (see TileBankPalette).
+        int? bankSlot = null,
+        // Off only while the whole category is rebuilt: the tiles not yet rebuilt have no valid palette to read.
+        bool keepFolderInOnePalette = true)
     {
         var (cellWidth, cellHeight) = category.CellSize();
 
@@ -107,7 +111,7 @@ public static class AssetImporter
 
         var result = category.UsesPaletteBank()
             ? ImportFourBpp(project, source, category, folderPath, ditherMode, matched, isTransparent, width, height, maxColors, sourceOffsetX, sourceOffsetY, replacingAssetId,
-                TileAnimationService.ForcedPaletteSlotFor(project, category, folderPath, replacingAssetId))
+                bankSlot, keepFolderInOnePalette)
             : ImportFlatPalette(project, source, category, folderPath, ditherMode, matched, isTransparent, width, height, maxColors, sourceOffsetX, sourceOffsetY, replacingAssetId, sourceCropWidth ?? width, sourceCropHeight ?? height, priority && category == AssetCategory.Tile8Bpp);
 
         if (result.Success) result.Asset!.StretchMode = stretch.Mode;
@@ -122,6 +126,7 @@ public static class AssetImporter
         // isn't paintable on the map yet, which is an acceptable edge case, not worth failing the import over.
         if (result.Success && replacingAssetId is null
             && category is AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp
+            && !category.IsRawTileBankFolder(folderPath) // animation tiles are never painted on a map
             && project.MetatileGridSize == 1)
         {
             var kind = category == AssetCategory.Tile4Bpp ? MetatileKind.FourBpp : MetatileKind.EightBpp;
@@ -165,7 +170,7 @@ public static class AssetImporter
     private static ImportResult ImportFourBpp(
         ProjectState project, SourceImage source, AssetCategory category, string folderPath, DitherMode ditherMode,
         NextColor[] matched, bool[] isTransparent, int width, int height, int? maxColors, int sourceOffsetX, int sourceOffsetY, Guid? replacingAssetId,
-        int? forcedPaletteSlot = null)
+        int? forcedPaletteSlot = null, bool keepFolderInOnePalette = true)
     {
         if (maxColors is { } cap)
         {
@@ -174,6 +179,16 @@ public static class AssetImporter
 
         var bank = project.BankFor(category);
         var distinctColors = matched.Where((_, i) => !isTransparent[i]).Distinct().ToList();
+
+        if (forcedPaletteSlot is null && keepFolderInOnePalette
+            && TileBankPalette.FolderRuling(project, category, folderPath, replacingAssetId) is { } rulingFolder)
+        {
+            var aligned = TileBankPalette.Align(project, rulingFolder, distinctColors, replacingAssetId);
+            if (!aligned.Success) return new ImportResult(false, null, aligned.Error, ImportFailureReason.PaletteOverflow);
+            forcedPaletteSlot = aligned.Slot >= 0
+                ? aligned.Slot
+                : TileAnimationService.ForcedPaletteSlotFor(project, category, folderPath, replacingAssetId);
+        }
 
         var allocation = forcedPaletteSlot is { } forced
             ? PaletteAllocator.AllocateInSlot(bank, distinctColors, forced)

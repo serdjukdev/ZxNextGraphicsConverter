@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Added: slicing into a Tile4Bpp sub-folder (animation tiles) now works in whole frames. A new 'Frame size, tiles' field sets the frame (2x2, 3x3, 4x2...), one click picks a whole frame, and tiles are stored frame by frame, so frames standing side by side in the picture no longer get mixed up. Transparent tiles are selected by default, and a frame with a tile that fails to import is left out whole.
+
+- Added: 'Skip duplicate tiles and export a frame table' when slicing into a Tile4Bpp sub-folder. Duplicates are looked for in that sub-folder only, earlier slices included, and the export writes tm_frames_<folder>: the tile indices of every frame, next to the folder's labels in the Tile4Bpp asm. Works with and without an animation target.
+
+- Changed: a Tile4Bpp sub-folder always uses one palette, together with the tiles its animation replaces, since a frame change does not change the palette on the map. When that palette has no room, the whole group moves to one that has, or to a new one, instead of refusing the import; colours stay the same. Setting an animation target and 'Optimize bank' keep the group together too. The limit is 15 colours for the group.
+
+- Fixed: slicing into a Tile4Bpp sub-folder was limited by the free tile slots of the root (256 minus the root's tiles). Sub-folder tiles take no tilemap index, so there is no limit any more.
+
+- Fixed: in a 1x1 metatile project every animation tile imported into a Tile4Bpp sub-folder also created a metatile.
+
+- Added: the message lines at the bottom of the main window, the Map, Metatile and Object Editors, the Atlas Slicer and the 'Animation target...' dialog can be selected and copied.
+
 - Added: 'Save atlas as PNG...' on the right-click menu of sprite and tile folders. Saves one PNG, one cell per picture in export order, pixels 1:1 in final Next colours, transparent kept, at the smallest power-of-two size that fits (10 cells of 8x8 give 32x32). A sprite folder gives its sprites; a tile folder gives its metatiles, drawn with mirror/rotate and palette override (a Tile8Bpp sub-folder: the metatiles built from its tiles); plain tiles on a 1x1 project and in Tile4Bpp animation sub-folders. The suggested file name is the folder name with slashes replaced by underscores, plus the size.
 
 - Added: 'Remove duplicate tiles...' on the right-click menu of the Tile4Bpp root and of Tile8Bpp folders. Tiles that look exactly the same (same final colours, so 4bpp tiles in different palette slots match too) become one: every metatile cell that showed a copy shows the kept tile, nothing changes on screen. Locked tiles, animation frames and animation targets are left alone. The list of copies and the tile each merges into is shown first. Not available in a 1x1 metatile project.

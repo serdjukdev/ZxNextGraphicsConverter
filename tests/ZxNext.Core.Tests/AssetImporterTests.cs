@@ -206,32 +206,23 @@ public class AssetImporterTests
         Assert.Equal(0, plain.Asset!.PaletteSlotIndex);
     }
 
-    /// <summary>
-    /// When the frame's colours do not fit the target's slot there is no fallback: a different slot would
-    /// render with the wrong colours on hardware. It fails as a palette overflow so the app's existing
-    /// "reduce colours and retry" flow applies, with a message naming the slot.
-    /// </summary>
+    /// <summary>No room in the target's palette: the target moves together with the frame to one that has it.</summary>
     [Fact]
-    public void Import_IntoAnAnimationFrameBank_FailsWhenTheColoursDoNotFitThatSlot()
+    public void Import_IntoAnAnimationFrameBank_MovesTheTargetAlongWhenItsPaletteIsFull()
     {
         var project = new ProjectState();
         const string animFolder = "tile/4bpp/images/water anim";
         const string root = "tile/4bpp/images";
-
-        // The target's slot is filled to capacity, so a frame tile with new colours cannot be added to it.
-        var target = AssetImporter.Import(project, MakeSource("base_tile", 8, 8), NColorsImage(8), AssetCategory.Tile4Bpp, root, DitherMode.None);
-        Assert.True(target.Success, target.Error);
-        var topUp = AssetImporter.Import(project, MakeSource("top_up", 8, 8), NColorsImage(7, offset: 8), AssetCategory.Tile4Bpp, root, DitherMode.None);
-        Assert.True(topUp.Success, topUp.Error);
-        Assert.Equal(target.Asset!.PaletteSlotIndex, topUp.Asset!.PaletteSlotIndex);
-        TileAnimationService.SetTargetFromTile(project, animFolder, target.Asset);
+        var target = AssetImporter.Import(project, MakeSource("base_tile", 8, 8), NColorsImage(8), AssetCategory.Tile4Bpp, root, DitherMode.None).Asset!;
+        var other = AssetImporter.Import(project, MakeSource("top_up", 8, 8), NColorsImage(7, offset: 8), AssetCategory.Tile4Bpp, root, DitherMode.None).Asset!;
+        Assert.Equal(target.PaletteSlotIndex, other.PaletteSlotIndex);
+        TileAnimationService.SetTargetFromTile(project, animFolder, target);
 
         var frame = AssetImporter.Import(project, MakeSource("frame_0", 8, 8), SolidColorWithTransparentCorner(8, 8, (7, 200, 13)), AssetCategory.Tile4Bpp, animFolder, DitherMode.None);
 
-        Assert.False(frame.Success);
-        Assert.Equal(ImportFailureReason.PaletteOverflow, frame.Reason);
-        Assert.Contains("must use palette slot", frame.Error);
-        Assert.DoesNotContain(project.Assets, a => a.FolderPath == animFolder);
+        Assert.True(frame.Success, frame.Error);
+        Assert.Equal(target.PaletteSlotIndex, frame.Asset!.PaletteSlotIndex);
+        Assert.NotEqual(other.PaletteSlotIndex, target.PaletteSlotIndex);
     }
 
     /// <summary>

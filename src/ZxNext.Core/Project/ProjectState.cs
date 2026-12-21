@@ -32,6 +32,12 @@ public class ProjectState
     /// <summary>Tilemap tile animations, at most one per Tile4Bpp sub-folder: see <see cref="Model.TileAnimation"/>. A folder with no entry here is a plain tile bank.</summary>
     public List<TileAnimation> TileAnimations { get; } = [];
 
+    /// <summary>Grows each time tiles move to another palette by themselves; older undo entries are stale then. Not saved.</summary>
+    public int BankTileMoves { get; set; }
+
+    /// <summary>Frame tables of Tile4Bpp sub-folders, at most one per folder. Read through <see cref="Conversion.TileFrameTableService.For"/>.</summary>
+    public List<TileFrameTable> TileFrameTables { get; } = [];
+
     /// <summary>
     /// The one metatile GridSize this whole project is locked to, for BOTH MetatileKinds and every map.
     /// Restricted to 1, 2, or 4. 2/4 are powers of two — nothing in the hardware demands that, but the
@@ -461,6 +467,14 @@ public class ProjectState
             for (var i = 0; i < animation.TargetTileIds.Count; i++)
             {
                 if (animation.TargetTileIds[i] == oldAssetId) animation.TargetTileIds[i] = newAssetId;
+            }
+        }
+
+        foreach (var table in TileFrameTables)
+        {
+            for (var i = 0; i < table.TileIds.Count; i++)
+            {
+                if (table.TileIds[i] == oldAssetId) table.TileIds[i] = newAssetId;
             }
         }
     }

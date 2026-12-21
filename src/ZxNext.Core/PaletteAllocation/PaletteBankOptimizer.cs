@@ -60,9 +60,18 @@ public static class PaletteBankOptimizer
         // Group assets that need the EXACT same colour set — placing them together is always at
         // least as good as placing them separately, and the user specifically wants shared sets
         // consolidated ahead of one-off ones.
+        // A Tile4Bpp sub-folder and the tiles it animates stay together in one palette.
+        var boundGroups = (category == AssetCategory.Tile4Bpp ? TileBankPalette.BoundSets(project) : [])
+            .Select(set => (Colors: set.SelectMany(a => distinctColorsByAsset[a.Id]).ToHashSet(), Assets: set))
+            .Where(g => g.Colors.Count <= PaletteBank.SlotUsableColors)
+            .ToList();
+        var bound = boundGroups.SelectMany(g => g.Assets).Select(a => a.Id).ToHashSet();
+
         var groups = assets
+            .Where(a => !bound.Contains(a.Id))
             .GroupBy(a => distinctColorsByAsset[a.Id], HashSet<NextColor>.CreateSetComparer())
             .Select(g => (Colors: g.Key, Assets: g.ToList()))
+            .Concat(boundGroups)
             .OrderByDescending(g => g.Colors.Count)   // largest colour sets first (decreasing bin-packing: fewer wasted slots than arbitrary order)
             .ThenByDescending(g => g.Assets.Count)     // ties: the set shared by the most tiles/sprites wins first pick of a slot
             .ToList();

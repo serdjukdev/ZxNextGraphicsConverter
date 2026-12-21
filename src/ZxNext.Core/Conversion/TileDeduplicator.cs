@@ -100,7 +100,7 @@ public static class TileDeduplicator
     }
 
     /// <summary>The tile's final colours as a string key: one char per pixel, 9-bit Next colour plus priority bit, transparent = 0xFFFF.</summary>
-    private static string SignatureOf(ProjectState project, GraphicsAsset asset)
+    public static string SignatureOf(ProjectState project, GraphicsAsset asset)
     {
         NextPalette palette;
         int transparentIndex;

@@ -144,6 +144,11 @@ public static class ExportService
             asmText += '\n' + TileAnimationExporter.Generate(project, animation, chunks.Count);
         }
 
+        if (category.IsRawTileBankFolder(folderPath) && TileFrameTableExporter.Generate(project, folderPath) is { Length: > 0 } frameTable)
+        {
+            asmText += '\n' + frameTable;
+        }
+
         var paletteBytes = category.UsesPaletteBank()
             ? PaletteFileWriter.WriteBank(project.BankFor(category))
             : PaletteFileWriter.Write(project.GetOrCreateFolderPalette(category, folderPath));

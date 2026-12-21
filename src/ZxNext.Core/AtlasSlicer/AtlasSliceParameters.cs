@@ -39,13 +39,16 @@ public class AtlasSliceParameters
     /// <see cref="Model.Metatile.Cells"/> is indexed in (see TileGridBitmapRenderer.RenderMetatile), so the
     /// result can be fed straight into a <see cref="Model.MetatileCell"/> list with no reordering.
     /// </summary>
-    public static IReadOnlyList<PixelRect> ComputeSubCellRects(PixelRect block, int gridSize)
+    public static IReadOnlyList<PixelRect> ComputeSubCellRects(PixelRect block, int gridSize) => ComputeSubCellRects(block, gridSize, gridSize);
+
+    /// <summary>Same for a block of columns x rows tiles.</summary>
+    public static IReadOnlyList<PixelRect> ComputeSubCellRects(PixelRect block, int columns, int rows)
     {
         const int tileSize = 8;
-        var rects = new List<PixelRect>(gridSize * gridSize);
-        for (var row = 0; row < gridSize; row++)
+        var rects = new List<PixelRect>(columns * rows);
+        for (var row = 0; row < rows; row++)
         {
-            for (var col = 0; col < gridSize; col++)
+            for (var col = 0; col < columns; col++)
             {
                 rects.Add(new PixelRect(block.X + col * tileSize, block.Y + row * tileSize, tileSize, tileSize));
             }

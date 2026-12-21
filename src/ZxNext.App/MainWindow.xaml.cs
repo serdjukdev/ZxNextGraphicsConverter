@@ -273,7 +273,11 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true)
         {
-            if (slicerVm.SliceIntoMetatileBlocks && slicerVm.ResolvedGridSize is { } gridSize)
+            if (slicerVm.IsFrameMode)
+            {
+                await _viewModel.ImportSlicedAsFramesAsync(source, folderPath, slicerVm.BuildParameters(), slicerVm.FrameColumns, slicerVm.FrameRows, slicerVm.SkipDuplicateCells, slicerVm.IncludedUnits);
+            }
+            else if (slicerVm.SliceIntoMetatileBlocks && slicerVm.ResolvedGridSize is { } gridSize)
             {
                 await _viewModel.ImportSlicedAsMetatilesAsync(source, category, folderPath, slicerVm.BuildParameters(), gridSize, slicerVm.SkipDuplicateCells, slicerVm.IncludedUnits);
             }

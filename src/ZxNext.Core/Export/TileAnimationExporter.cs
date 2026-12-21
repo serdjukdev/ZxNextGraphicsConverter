@@ -49,6 +49,12 @@ public static class TileAnimationExporter
                 $"The animation frame bank '{animation.FolderPath}' has no target set: right-click the folder, \"Animation target...\", and pick the metatile or tile its frames overwrite.");
         }
 
+        var table = TileFrameTableService.For(project, animation.FolderPath);
+        if (table is not null && table.TilesPerFrame != frameSize)
+        {
+            throw new InvalidOperationException($"'{animation.FolderPath}': {TileAnimationService.FrameSizeProblem(table, frameSize)}");
+        }
+
         if (frameTiles.Count % frameSize != 0)
         {
             throw new InvalidOperationException(
@@ -63,7 +69,7 @@ public static class TileAnimationExporter
                 $"The animation frame bank '{animation.FolderPath}' targets a tile that no longer exists in the Tile4Bpp root. Set its animation target again.");
         }
 
-        if (chunkCount > 1)
+        if (chunkCount > 1 && table is null)
         {
             throw new InvalidOperationException(
                 $"The animation frame bank '{animation.FolderPath}' is split across {chunkCount} binary files at the chunk size chosen for this row, so a frame would straddle two files. " +
@@ -75,8 +81,17 @@ public static class TileAnimationExporter
 
         var sb = new StringBuilder();
         sb.Append("; ---- ").Append(label).Append("_* : the tile animation this bank drives\n");
-        sb.Append("; Frames are this bank's own tiles in order: frame F starts at offset + F * frame_size in its binary.\n");
-        sb.Append("; To show frame F: copy frame_size bytes from there to <tilemap tile definitions base> + first * ").Append(BytesPerTile).Append(".\n");
+        if (table is null)
+        {
+            sb.Append("; Frames are this bank's own tiles in order: frame F starts at offset + F * frame_size in its binary.\n");
+            sb.Append("; To show frame F: copy frame_size bytes from there to <tilemap tile definitions base> + first * ").Append(BytesPerTile).Append(".\n");
+        }
+        else
+        {
+            sb.Append("; Frames share tiles: the tm_frames_* table below lists the bank tiles of each frame. To show frame F, for each\n");
+            sb.Append("; position P copy ").Append(BytesPerTile).Append(" bytes from table entry (F * tiles + P) * ").Append(BytesPerTile)
+                .Append(" in the binary to <tilemap tile definitions base> + (tile P overwrites) * ").Append(BytesPerTile).Append(".\n");
+        }
         sb.Append("; The palette is not part of a frame: the map cell's attribute byte keeps the slot, which is why every\n");
         sb.Append("; frame position was quantized into its target tile's own palette slot on import.\n");
         sb.Append("; Frame timing is yours: nothing here says how long a frame lasts or in what order they play.\n");
@@ -92,7 +107,7 @@ public static class TileAnimationExporter
         }
 
         Equ("seq", contiguous ? 1 : 0, contiguous
-            ? "targets are consecutive: one linear copy per frame"
+            ? "targets are consecutive"
             : "targets are scattered: walk the targets table below, tile by tile");
         if (contiguous)
         {
@@ -100,9 +115,12 @@ public static class TileAnimationExporter
         }
         Equ("tiles", frameSize, "tiles per frame");
         Equ("frames", frames, "frames in this bank");
-        Equ("frame_size", frameSize * BytesPerTile, "bytes per frame");
-        Equ("offset", 0, "where frame 0 starts in this bank's binary");
-        Equ("size", frames * frameSize * BytesPerTile, "whole bank, bytes");
+        if (table is null)
+        {
+            Equ("frame_size", frameSize * BytesPerTile, "bytes per frame");
+            Equ("offset", 0, "where frame 0 starts in this bank's binary");
+            Equ("size", frames * frameSize * BytesPerTile, "whole bank, bytes");
+        }
 
         if (!contiguous)
         {

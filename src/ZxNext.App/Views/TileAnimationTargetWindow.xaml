@@ -45,8 +45,8 @@
 
         <TextBlock x:Name="TargetDetailText" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0" />
         <TextBlock x:Name="SharedWarningText" FontSize="11" Foreground="#B8860B" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
-        <TextBlock x:Name="StateText" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" />
-        <TextBlock x:Name="ProblemText" FontSize="11" Foreground="Red" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+        <TextBox x:Name="StateText" Style="{StaticResource CopyableTextStyle}" FontSize="11" Margin="0,6,0,0" />
+        <TextBox x:Name="ProblemText" Style="{StaticResource CopyableTextStyle}" FontSize="11" Foreground="Red" Margin="0,6,0,0" Visibility="Collapsed" />
 
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button x:Name="ClearButton" Content="Clear target" Width="100" Margin="0,0,8,0" Click="Clear_OnClick"

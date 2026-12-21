@@ -88,18 +88,35 @@ public partial class AtlasSlicerViewModel : ObservableObject
     [ObservableProperty]
     private int cellCount;
 
-    /// <summary>When true, cells whose pixels are byte-for-byte identical to an earlier cell in this same slice are skipped on import. Forced (and locked) off when slicing into a raw tile bank: see <see cref="CanSkipDuplicateCells"/>.</summary>
+    /// <summary>When true, cells whose pixels are byte-for-byte identical to an earlier cell in this same slice are skipped on import. Off by default in frame mode, where it also adds the frame table to the export.</summary>
     [ObservableProperty]
     private bool skipDuplicateCells = true;
 
-    /// <summary>
-    /// False when slicing into a raw tile bank (a Tile4Bpp sub-folder = a tile animation's frame bank,
-    /// see <see cref="AssetCategoryExtensions.IsRawTileBankFolder"/>), which disables the checkbox: a
-    /// frame is copied into tile pattern memory as one contiguous block, so two identical pieces need two
-    /// physical copies at their own positions. Dropping the second would shorten the frame and shift
-    /// every byte after it.
-    /// </summary>
-    public bool CanSkipDuplicateCells { get; }
+    public string SkipDuplicatesLabel => IsFrameMode
+        ? "Skip duplicate tiles and export a frame table"
+        : "Skip duplicate cells (identical on the Next: imported only once)";
+
+    /// <summary>True when slicing into a Tile4Bpp sub-folder: the unit is one animation frame, there is no tile limit.</summary>
+    public bool IsFrameMode { get; }
+
+    /// <summary>False when the folder already fixes the frame size (its frame table or animation target).</summary>
+    public bool CanEditFrameSize { get; }
+
+    public string UnitsFoundLabel => IsFrameMode ? "Frames found: " : "Cells found: ";
+
+    /// <summary>Frame size in tiles as typed; <see cref="FrameColumns"/>/<see cref="FrameRows"/> are the usable values.</summary>
+    [ObservableProperty]
+    private int frameWidthTiles = 1;
+
+    [ObservableProperty]
+    private int frameHeightTiles = 1;
+
+    private const int MaxFrameTiles = 32;
+    public int FrameColumns => Math.Clamp(FrameWidthTiles, 1, MaxFrameTiles);
+    public int FrameRows => Math.Clamp(FrameHeightTiles, 1, MaxFrameTiles);
+
+    /// <summary>Colour keys of the tiles already in the target folder (frame mode only).</summary>
+    private readonly IReadOnlyCollection<string> _existingFrameTiles = [];
 
     /// <summary>Only meaningful (and only shown) when <see cref="CanOfferTransparentTileFirst"/> is true — see <see cref="ZxNext.App.ViewModels.MainViewModel.ImportSlicedAsync"/> for what actually happens with it.</summary>
     [ObservableProperty]
@@ -157,8 +174,16 @@ public partial class AtlasSlicerViewModel : ObservableObject
         // sub-folder tile's exported label is a per-file LOCAL index, which would never match the
         // project-wide tileIndex byte a metatile cell actually needs), so auto-building a metatile from
         // them here would create exactly the same trap through a different door.
-        CanSkipDuplicateCells = !category.IsRawTileBankFolder(folderPath);
-        if (!CanSkipDuplicateCells) SkipDuplicateCells = false;
+        IsFrameMode = category.IsRawTileBankFolder(folderPath);
+        var frameTable = IsFrameMode ? TileFrameTableService.For(project, folderPath) : null;
+        var animationTarget = IsFrameMode ? TileAnimationService.For(project, folderPath) : null;
+        CanEditFrameSize = frameTable is null && animationTarget is null;
+        if (IsFrameMode)
+        {
+            _existingFrameTiles = FrameBankSlicer.ExistingTiles(project, folderPath).Keys;
+            SkipDuplicateCells = frameTable is not null;
+            (FrameWidthTiles, FrameHeightTiles) = InitialFrameSize(frameTable, animationTarget);
+        }
 
         var isSubfolder = category.SubfoldersShareOneExportRow() && folderPath != category.ToFolderPath();
         SupportsMetatileBlockSlicing = category is AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp && project.MetatileGridSize != 1 && !isSubfolder;
@@ -167,13 +192,37 @@ public partial class AtlasSlicerViewModel : ObservableObject
         // Root-folder tiles only: a Tile4Bpp sub-folder is an animation frame bank whose tiles are never
         // placeable and never take a tilemap tile index, so they must not eat this budget (the export-side
         // check, AssetExportIndexer.PlacementExceedsExportableCap, counts root-only for the same reason).
-        _remainingTileCapacity = category == AssetCategory.Tile4Bpp
+        _remainingTileCapacity = category == AssetCategory.Tile4Bpp && !IsFrameMode
             ? AssetExportIndexer.MaxAssetsPerCategory - project.Assets.Count(a => a.Category == category && a.FolderPath == category.ToFolderPath())
             : int.MaxValue;
         _remainingMetatileCapacity = category is AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp
             ? MetatileService.MaxPerKind - project.Metatiles.Count(m => m.Kind == (category == AssetCategory.Tile4Bpp ? MetatileKind.FourBpp : MetatileKind.EightBpp))
             : int.MaxValue;
 
+        RecomputeCellCount();
+    }
+
+    /// <summary>The folder's own frame size, else the project's metatile size when the picture divides into it, else 1x1.</summary>
+    private (int Columns, int Rows) InitialFrameSize(TileFrameTable? table, TileAnimation? target)
+    {
+        if (table is not null) return (table.FrameColumns, table.FrameRows);
+        if (target is not null)
+        {
+            var side = (int)Math.Sqrt(target.TargetTileIds.Count);
+            return side > 0 && side * side == target.TargetTileIds.Count ? (side, side) : (1, 1);
+        }
+
+        var grid = _project.MetatileGridSize ?? 1;
+        return SourceWidth % (grid * _tileCellWidth) == 0 && SourceHeight % (grid * _tileCellHeight) == 0 ? (grid, grid) : (1, 1);
+    }
+
+    partial void OnFrameWidthTilesChanged(int value) => ApplyFrameSize();
+    partial void OnFrameHeightTilesChanged(int value) => ApplyFrameSize();
+
+    private void ApplyFrameSize()
+    {
+        CellWidth = FrameColumns * _tileCellWidth;
+        CellHeight = FrameRows * _tileCellHeight;
         RecomputeCellCount();
     }
 
@@ -279,6 +328,14 @@ public partial class AtlasSlicerViewModel : ObservableObject
         var includedCount = IncludedUnits.Count(u => u);
         var total = IncludedUnits.Count;
         var parts = new List<string> { $"{includedCount}/{total} selected" };
+
+        if (IsFrameMode)
+        {
+            var newTiles = FrameBankSlicer.CountNewTiles(_sourceRgba32, SourceWidth, SourceHeight, ComputeCellRects(), FrameColumns, FrameRows,
+                SkipDuplicateCells, IncludedUnits, _signatureSettings, _existingFrameTiles);
+            SelectionStatusText = $"{parts[0]}, {newTiles} new tile(s), no tile limit in a sub-folder.";
+            return;
+        }
 
         // What the selection really costs after duplicates are merged (on Next colours).
         var rects = ComputeCellRects();

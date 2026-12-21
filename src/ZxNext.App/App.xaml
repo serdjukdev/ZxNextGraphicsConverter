@@ -3,6 +3,17 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:ZxNext.App">
     <Application.Resources>
+        <!-- Message line that looks like plain text but can be selected with the mouse and copied (Ctrl+C or right-click). -->
+        <Style x:Key="CopyableTextStyle" TargetType="TextBox">
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="IsUndoEnabled" Value="False" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
         <!-- Shared button styles so every window (Export dialog, Map Editor, ...) uses one look:
              rounded, 1px border, subtle hover, a filled "primary" variant for the main action, and a
              compact icon variant for glyph buttons (layer up/down, reset). Reference by key with

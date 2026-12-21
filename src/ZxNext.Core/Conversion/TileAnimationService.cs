@@ -110,12 +110,19 @@ public static class TileAnimationService
         return TargetPaletteSlots(project, animation)[position % frameSize];
     }
 
-    /// <summary>The folder's tiles in export order: these ARE the frames, frame by frame.</summary>
-    public static List<GraphicsAsset> FrameTiles(ProjectState project, TileAnimation animation) =>
-        project.Assets
-            .Where(a => a.Category == AssetCategory.Tile4Bpp && a.FolderPath == animation.FolderPath)
-            .OrderBy(a => a.SortIndex)
-            .ToList();
+    /// <summary>The tiles of every frame, frame by frame: from the folder's frame table when it has one (a shared tile then repeats), else the folder's tiles in export order.</summary>
+    public static List<GraphicsAsset> FrameTiles(ProjectState project, TileAnimation animation)
+    {
+        var tiles = TileFrameTableService.FolderTiles(project, animation.FolderPath);
+        if (TileFrameTableService.For(project, animation.FolderPath) is not { } table) return tiles;
+
+        var byId = tiles.ToDictionary(t => t.Id);
+        return table.TileIds.Select(id => byId[id]).ToList();
+    }
+
+    /// <summary>The folder's frames and its target have different sizes.</summary>
+    public static string FrameSizeProblem(TileFrameTable table, int targetTiles) =>
+        $"The frames in this folder are {table.FrameColumns}x{table.FrameRows} = {table.TilesPerFrame} tile(s), but the target has {targetTiles}. Pick a target of the same size.";
 
     /// <summary>
     /// The palette slot each frame position MUST be quantized into: the slot the target tile actually
@@ -180,6 +187,11 @@ public static class TileAnimationService
             problems.Add($"{tiles.Count} tiles is not a whole number of {frameSize}-tile frames: {leftover} tile(s) too many. Every frame must hold all {frameSize} positions, including fully transparent ones.");
         }
 
+        if (TileFrameTableService.For(project, animation.FolderPath) is { } table && table.TilesPerFrame != frameSize)
+        {
+            problems.Add(FrameSizeProblem(table, frameSize));
+        }
+
         var slots = TargetPaletteSlots(project, animation);
         for (var i = 0; i < animation.TargetTileIds.Count; i++)
         {
@@ -189,13 +201,13 @@ public static class TileAnimationService
             }
         }
 
-        for (var i = 0; i < frameCount * frameSize; i++)
+        var wrongSlot = Enumerable.Range(0, frameCount * frameSize)
+            .Where(i => slots[i % frameSize] is { } slot && tiles[i].PaletteSlotIndex != slot)
+            .ToList();
+        if (wrongSlot.Count > 0)
         {
-            var expected = slots[i % frameSize];
-            if (expected is { } slot && tiles[i].PaletteSlotIndex != slot)
-            {
-                problems.Add($"'{tiles[i].Name}' (frame {i / frameSize + 1}, position {i % frameSize + 1}) is in palette slot {tiles[i].PaletteSlotIndex}, but that position's tile renders with slot {slot}. Substituting pixels never changes a map cell's palette, so this frame would show wrong colours.");
-            }
+            var i = wrongSlot[0];
+            problems.Add($"{wrongSlot.Count} frame tile(s) are in another palette than the tile they replace, e.g. '{tiles[i].Name}' is in palette slot {tiles[i].PaletteSlotIndex}, its target in slot {slots[i % frameSize]}. A frame change does not change the palette on the map, so they would show wrong colours. OK in the 'Animation target...' dialog moves the whole folder and its target into one palette.");
         }
 
         problems.AddRange(ContiguityProblem(project, animation));

@@ -375,6 +375,37 @@ public partial class MainViewModel : ObservableObject
         });
     }
 
+    /// <summary>Slices an atlas into a Tile4Bpp sub-folder, one unit = one animation frame. See <see cref="FrameBankSlicer"/>.</summary>
+    public async Task ImportSlicedAsFramesAsync(SourceImageViewModel source, string folderPath, AtlasSliceParameters frameParameters,
+        int columns, int rows, bool skipDuplicates, IReadOnlyList<bool>? includedFrames)
+    {
+        var decoded = DecodeSource(source);
+        var frames = frameParameters.ComputeCellRects(decoded.Width, decoded.Height);
+        var settings = new CellSignatureSettings(AppSettingsStore.Load().DefaultDitherMode ?? DitherMode.None, DefaultStretchFor(decoded));
+
+        await RunBusyAsync($"Slicing {source.Model.FileName} into frames...", async progress =>
+        {
+            var reportStep = Math.Max(1, frames.Count / 100);
+            var result = await Task.Run(() => FrameBankSlicer.Slice(_project, source.Model, decoded.Rgba32, decoded.Width, decoded.Height, folderPath,
+                frames, columns, rows, skipDuplicates, includedFrames, settings, f =>
+                {
+                    if (f % reportStep == 0) progress.Report(new BusyProgress($"Slicing {source.Model.FileName}: frame {f + 1}/{frames.Count}...", f + 1, frames.Count));
+                }));
+
+            foreach (var asset in result.Imported) Tree.AddAssetNode(asset, _project);
+            SyncReservedBlankAssetNodes();
+            if (result.Frames > 0) HasUnsavedChanges = true;
+            OnSelectionChanged();
+
+            var message = $"Sliced {source.Model.FileName}: {result.Frames} frame(s) of {columns}x{rows}, {result.Imported.Count} new tile(s) in {folderPath}.";
+            if (result.DuplicatesSkipped > 0) message += $" {result.DuplicatesSkipped} duplicate(s) skipped.";
+            if (result.ExcludedFrames > 0) message += $" {result.ExcludedFrames} frame(s) excluded by selection.";
+            if (result.MovedTiles > 0) message += $" {result.MovedTiles} existing tile(s) moved to a palette with room.";
+            if (result.FailedFrames > 0) message += $" {result.FailedFrames} frame(s) failed: {result.FirstError}";
+            PixelEditor.StatusText = message;
+        });
+    }
+
     /// <summary>
     /// Slices an atlas into gridSize*gridSize-tile blocks (e.g. 16x16 for gridSize=2) for Tile4Bpp/Tile8Bpp
     /// only — each block is split into its 8x8 tiles (<see cref="AtlasSliceParameters.ComputeSubCellRects"/>),
@@ -881,7 +912,7 @@ public partial class MainViewModel : ObservableObject
                     var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
 
                     var result = AssetImporter.Import(_project, cellSource, cellRgba, category, asset.FolderPath, ditherModeFor(asset), maxColorsPerTile, asset.SourceOffsetX, asset.SourceOffsetY,
-                        replacingAssetId: asset.Id, priority: asset.IsPriority, stretch: LevelStretch.Measure(decoded.Rgba32, stretchModeFor(asset)));
+                        replacingAssetId: asset.Id, priority: asset.IsPriority, stretch: LevelStretch.Measure(decoded.Rgba32, stretchModeFor(asset)), keepFolderInOnePalette: false);
                     _project.Assets.Remove(asset);
 
                     if (result.Success)
@@ -902,6 +933,12 @@ public partial class MainViewModel : ObservableObject
                     }
                 }
             });
+
+            // Every tile has a valid palette again: put each animation folder back into one.
+            if (category == AssetCategory.Tile4Bpp && TileBankPalette.AlignAll(_project) is { Count: > 0 } paletteErrors)
+            {
+                ScrollableMessageWindow.Show(string.Join("\n", paletteErrors), "Animation folders", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
 
             foreach (var (oldId, newAsset) in replaced) Tree.ReplaceAssetNode(oldId, newAsset, _project);
             foreach (var id in removedIds) Tree.RemoveAssetNode(id, _project);
@@ -988,7 +1025,7 @@ public partial class MainViewModel : ObservableObject
         if (Tree.MoveAssetToFolder(assetId, targetFolderPath, _project))
         {
             HasUnsavedChanges = true;
-            PixelEditor.StatusText = $"Moved {asset.Name} to {targetFolderPath}.";
+            PixelEditor.StatusText = $"Moved {asset.Name} to {targetFolderPath}.{AlignFolderPalette(asset, targetFolderPath)}";
         }
     }
 
@@ -1236,6 +1273,7 @@ public partial class MainViewModel : ObservableObject
 
         var asset = _strokeAsset;
         var restores = new Dictionary<(int X, int Y), int>(_strokeOriginalIndices);
+        DropStaleUndo();
         _undoStack.Push(() =>
         {
             foreach (var (pixel, oldIndex) in restores)
@@ -1263,6 +1301,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void Undo()
     {
+        DropStaleUndo();
         if (_undoStack.Count == 0) return;
         _undoStack.Pop().Invoke();
         HasUnsavedChanges = true;
@@ -1414,6 +1453,7 @@ public partial class MainViewModel : ObservableObject
         }
         else
         {
+            DropStaleUndo();
             _undoStack.Push(() =>
             {
                 foreach (var asset in removed)
@@ -1791,9 +1831,32 @@ public partial class MainViewModel : ObservableObject
     private void ReportTileAnimationTarget(string folderPath, TileAnimation animation, string targetLabel)
     {
         HasUnsavedChanges = true;
+        var palette = TileBankPalette.Align(_project, folderPath, []);
+        if (palette.MovedTiles > 0) OnSelectionChanged();
         var info = TileAnimationService.Describe(_project, animation);
         var head = $"'{folderPath}' animates {targetLabel}: {info.FrameSize} tile(s)/frame, {info.FrameCount} frame(s), {info.FrameSize * 32} bytes per frame.";
+        if (palette.MovedTiles > 0) head += $" {palette.MovedTiles} tile(s) moved so that all of them share one palette.";
+        if (palette.Error is { } error) head += " " + error;
         PixelEditor.StatusText = info.Problems.Count == 0 ? head : head + " " + string.Join(" ", info.Problems);
+    }
+
+    /// <summary>After a tile moved into a Tile4Bpp sub-folder: puts the folder into one palette. Out: text for the status line.</summary>
+    private string AlignFolderPalette(GraphicsAsset asset, string folderPath)
+    {
+        if (!asset.Category.IsRawTileBankFolder(folderPath)) return "";
+        var palette = TileBankPalette.Align(_project, folderPath, []);
+        if (palette.MovedTiles > 0) OnSelectionChanged();
+        return palette.Error is { } error ? " " + error : "";
+    }
+
+    private int _bankTileMovesSeen;
+
+    /// <summary>Tiles that moved to another palette have new pixel indices, so earlier undo entries are dropped.</summary>
+    private void DropStaleUndo()
+    {
+        if (_bankTileMovesSeen == _project.BankTileMoves) return;
+        _bankTileMovesSeen = _project.BankTileMoves;
+        _undoStack.Clear();
     }
 
     /// <summary>Toggles the Layer2 priority flag on one Tile8Bpp tile — driven by the green up-arrow on its tree row.</summary>
@@ -2081,6 +2144,7 @@ public partial class MainViewModel : ObservableObject
         // carries (a priority Tile8Bpp twin) so editing its colour doesn't silently demote it.
         palette.SetAt(index, newColor with { Priority = previous?.Priority ?? false });
 
+        DropStaleUndo();
         _undoStack.Push(() =>
         {
             palette.SetAt(index, previous);
@@ -2159,7 +2223,7 @@ public partial class MainViewModel : ObservableObject
             if (Tree.MoveAssetToFolder(draggedAssetId, target.FolderPath, _project, targetAssetId, insertAfter))
             {
                 HasUnsavedChanges = true;
-                PixelEditor.StatusText = $"Moved {dragged.Name} to {target.FolderPath}.";
+                PixelEditor.StatusText = $"Moved {dragged.Name} to {target.FolderPath}.{AlignFolderPalette(dragged, target.FolderPath)}";
             }
             return;
         }

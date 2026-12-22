@@ -1,0 +1,52 @@
+<Window x:Class="ZxNext.App.Views.ReplaceWithSetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ZxNext.App"
+        xmlns:views="clr-namespace:ZxNext.App.Views"
+        Title="Replace Old Metatiles" Width="640" Height="560" MinWidth="440" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize">
+    <DockPanel Margin="12">
+        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"
+                   Text="Highlight the old metatiles this set takes the place of. Every map cell that holds one is redrawn with the set, sides and corners included. Old metatiles nothing uses any more are deleted, with the tiles only they showed." />
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" Content="Select none" Margin="6,0,0,0" Click="SelectNone_OnClick" />
+            <Button DockPanel.Dock="Right" Content="Select shown" Margin="6,0,0,0" Click="SelectShown_OnClick" ToolTip="Highlights every metatile the filter shows, wall_ for example. Click one to take it out again." />
+            <views:FilterBox x:Name="NameFilter" />
+        </DockPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button x:Name="ReplaceButton" DockPanel.Dock="Right" Content="Replace" Width="90" VerticalAlignment="Center" Click="Replace_OnClick" />
+            <Button DockPanel.Dock="Right" Content="Cancel" Width="80" Margin="12,0,8,0" IsCancel="True" VerticalAlignment="Center" />
+            <TextBlock x:Name="CountText" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+        <ListBox x:Name="MetatileList" SelectionMode="Multiple" SelectionChanged="MetatileList_OnSelectionChanged"
+                 local:ListFilter.Text="{Binding Text, ElementName=NameFilter}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                    <Setter Property="Padding" Value="3" />
+                    <Style.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="#CCE4FF" />
+                            <Setter Property="BorderBrush" Value="#2A7FFF" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Width="68" ToolTip="{Binding Name}">
+                        <Image Source="{Binding Preview}" Width="48" Height="48" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <TextBlock Text="{Binding Name}" FontSize="9" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding CellCount, StringFormat='{}{0} cell(s)'}" FontSize="8" Foreground="Gray" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

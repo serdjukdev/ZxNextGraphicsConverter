@@ -89,13 +89,33 @@ public static class AutoTiler
         return result;
     }
 
+    /// <summary>True when a set has this metatile in one of its pieces: it is needed even if no map shows it yet.</summary>
+    public static bool IsInSet(ProjectState project, Guid metatileId) =>
+        project.AutoTileSets.Any(s => s.Pieces.Values.Any(pieces => pieces.Any(p => p.MetatileId == metatileId)));
+
+    /// <summary>In: metatiles about to be deleted. Out: a line for each set that loses pictures, for the confirmation.</summary>
+    public static List<string> DescribeLosses(ProjectState project, IEnumerable<Metatile> metatiles)
+    {
+        var ids = metatiles.Select(m => m.Id).ToHashSet();
+        var lines = new List<string>();
+        foreach (var set in project.AutoTileSets)
+        {
+            var lost = set.Pieces.Values.Sum(pieces => pieces.Count(p => ids.Contains(p.MetatileId)));
+            if (lost == 0) continue;
+            var emptied = set.Pieces.Values.Count(pieces => pieces.Count > 0 && pieces.All(p => ids.Contains(p.MetatileId)));
+            lines.Add($"Set '{set.Name}' loses {lost} picture(s), {emptied} of its {set.Pieces.Count} pieces will be empty.");
+        }
+        return lines;
+    }
+
     /// <summary>
     /// In: cells to fill with <paramref name="set"/>, or to blank when it is null. Out: every cell to write:
     /// those, plus the cells around them whose surroundings changed, each with a piece of its own set.
     /// A piece that already fits stays, so nothing reshuffles; a neighbour whose surroundings did not change
-    /// is left alone, even if it was placed by hand. The map is not changed here.
+    /// is left alone, even if it was placed by hand. With <paramref name="reroll"/> painted cells
+    /// that fit already get one of their pictures at random again. The map is not changed here.
     /// </summary>
-    public static List<AutoTileWrite> Plan(ProjectState project, MapAsset map, MetatileKind kind, IReadOnlyCollection<int> cells, AutoTileSet? set, Random random)
+    public static List<AutoTileWrite> Plan(ProjectState project, MapAsset map, MetatileKind kind, IReadOnlyCollection<int> cells, AutoTileSet? set, Random random, bool reroll = false)
     {
         var layer = kind == MetatileKind.FourBpp ? map.TilemapLayer : map.TileLayer8Bpp;
         var hasAttributes = kind == MetatileKind.FourBpp && map.MetatileGridSize == 1;
@@ -115,7 +135,8 @@ public static class AutoTiler
             var fitting = Resolve(own, Mask(cell, own, After)).Where(p => values.ContainsKey(p.MetatileId)).ToList();
             if (fitting.Count == 0) return;
             var attribute = hasAttributes ? layer.CellAttributes[cell] : (byte)0;
-            if (fitting.Any(p => values[p.MetatileId] == layer.MetatileIndices[cell] && (!hasAttributes || p.Attribute == attribute))) return;
+            bool IsThere(AutoTilePiece p) => values[p.MetatileId] == layer.MetatileIndices[cell] && (!hasAttributes || p.Attribute == attribute);
+            if (!(reroll && painted.Contains(cell)) && fitting.Any(IsThere)) return;
             var pick = fitting[random.Next(fitting.Count)];
             writes.Add(new AutoTileWrite(cell, values[pick.MetatileId], hasAttributes ? pick.Attribute : (byte)0));
         }

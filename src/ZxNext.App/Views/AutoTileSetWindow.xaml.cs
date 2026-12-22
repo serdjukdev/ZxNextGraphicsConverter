@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using ZxNext.App.ViewModels;
 
 namespace ZxNext.App.Views;
@@ -13,9 +14,14 @@ public partial class AutoTileSetWindow : Window
     /// <summary>Cell of the try field the button is held over, so one cell is not handled twice.</summary>
     private int _lastTryCell = -1;
 
+    /// <summary>What saving adds is worked out a moment after the last change, so quick clicks stay quick.</summary>
+    private readonly DispatcherTimer _planTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
     public AutoTileSetWindow()
     {
         InitializeComponent();
+        _planTimer.Tick += (_, _) => { _planTimer.Stop(); Vm.UpdatePlan(); };
+        Closed += (_, _) => _planTimer.Stop();
         DataContextChanged += (_, _) =>
         {
             Title = $"Set '{Vm.Draft.Name}'";
@@ -26,6 +32,8 @@ public partial class AutoTileSetWindow : Window
 
     private void Redraw()
     {
+        _planTimer.Stop();
+        _planTimer.Start();
         SampleField.SelectedMask = Vm.SelectedMask;
         SampleField.Show(Vm.SampleColumns, Vm.SampleRows, Vm.SampleCells, Vm.SampleMaskAt, Vm.SlotPicture);
         TryField.Show(AutoTileSetViewModel.TryColumns, AutoTileSetViewModel.TryRows, Vm.TryCells, Vm.TryMaskAt, Vm.MapPicture);
@@ -73,6 +81,13 @@ public partial class AutoTileSetWindow : Window
 
     private void Undo_OnClick(object sender, RoutedEventArgs e) => Vm.Undo();
 
+    private void FromPicture_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (Vm.OpenPicture() is not { } picture) return;
+        var window = new SetPictureWindow { DataContext = picture, Owner = this };
+        if (window.ShowDialog() == true && picture.BuildImport() is { } import) Vm.AddPictures(import);
+    }
+
     private void Learn_OnClick(object sender, RoutedEventArgs e)
     {
         var candidates = Vm.LearnCandidates();
@@ -94,5 +109,10 @@ public partial class AutoTileSetWindow : Window
         e.Handled = true;
     }
 
-    private void Save_OnClick(object sender, RoutedEventArgs e) => DialogResult = true;
+    private void Save_OnClick(object sender, RoutedEventArgs e)
+    {
+        _planTimer.Stop();
+        if (Vm.UpdatePlan()) DialogResult = true;
+        else MessageBox.Show(this, $"The set cannot be saved: {Vm.PlanText}", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
 }

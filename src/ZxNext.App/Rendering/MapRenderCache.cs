@@ -22,7 +22,8 @@ namespace ZxNext.App.Rendering;
 /// The Metatile Editor keeps its own instance, where that reasoning does NOT fully hold: its
 /// "Replace image..." rewrites existing tiles' pixels (and can repoint a metatile's cells) while the
 /// window stays open, and a replaced tile deliberately keeps its id, so every key here would still hit.
-/// That one path calls <see cref="Clear"/>.
+/// That one path calls <see cref="Clear"/>. So does the Map Editor when a set adds metatiles from a picture or takes the place of
+/// old ones: metatile indices and tile palettes can move then.
 /// </para>
 /// </summary>
 public sealed class MapRenderCache
@@ -69,7 +70,7 @@ public sealed class MapRenderCache
         return rendered;
     }
 
-    /// <summary>Drops every cached bitmap, for the one caller that changes an existing asset's PIXELS mid-session (the Metatile Editor's "Replace image...", see the remarks on this class). A replaced asset keeps its id, so nothing here would expire by itself.</summary>
+    /// <summary>Drops every cached bitmap, for a caller that adds or deletes metatiles, or changes an existing asset's PIXELS mid-session (the Metatile Editor's "Replace image...", see the remarks on this class). A replaced asset keeps its id, so nothing here would expire by itself.</summary>
     public void Clear()
     {
         _tileBitmaps.Clear();

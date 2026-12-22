@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.Win32;
 using ZxNext.App.Rendering;
 using ZxNext.Core.AtlasSlicer;
 using ZxNext.Core.Conversion;
@@ -227,18 +225,6 @@ public partial class ReplaceImagesViewModel : ObservableObject
     [RelayCommand]
     private void Browse()
     {
-        var settings = AppSettingsStore.Load();
-        var dialog = new OpenFileDialog
-        {
-            Title = "Add an image to the project and use it",
-            Filter = "Images (*.png;*.bmp;*.jpg;*.jpeg)|*.png;*.bmp;*.jpg;*.jpeg",
-            InitialDirectory = settings.LastImportDirectory ?? ""
-        };
-        if (dialog.ShowDialog() != true) return;
-
-        _sourcePanel.AddFile(dialog.FileName);
-        settings.LastImportDirectory = Path.GetDirectoryName(dialog.FileName);
-        AppSettingsStore.Save(settings);
-        SelectedSource = Sources.LastOrDefault();
+        if (_sourcePanel.BrowseForFile()) SelectedSource = Sources.LastOrDefault();
     }
 }

@@ -252,6 +252,8 @@
                                     <StackPanel.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Edit..." Click="EditSetMenuItem_OnClick" />
+                                            <MenuItem Header="Replace old metatiles..." Click="ReplaceWithSetMenuItem_OnClick"
+                                                      ToolTip="Redraws older walls on all maps with this set and deletes the metatiles they were made of." />
                                             <MenuItem Header="Rename..." Click="RenameSetMenuItem_OnClick" />
                                             <MenuItem Header="Delete" Click="DeleteSetMenuItem_OnClick" />
                                         </ContextMenu>

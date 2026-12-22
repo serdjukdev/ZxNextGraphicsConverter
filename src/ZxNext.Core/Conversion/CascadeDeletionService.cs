@@ -36,7 +36,7 @@ public static class CascadeDeletionService
     /// For a tile this deliberately checks <see cref="CascadeDeletionImpact.AffectedMapCells"/>, NOT
     /// <see cref="CascadeDeletionImpact.IsEmpty"/>: a tile that only lives in an UNPLACED metatile still
     /// has a non-empty <c>AffectedMetatiles</c> (so <c>IsEmpty</c> is false) yet is genuinely unused and
-    /// safe to sweep — those unplaced metatiles cascade away with it.
+    /// safe to sweep, those unplaced metatiles cascade away with it. A metatile in a set counts as used.
     /// </summary>
     public static bool IsAssetUnused(ProjectState project, GraphicsAsset asset)
     {
@@ -45,7 +45,8 @@ public static class CascadeDeletionService
         return asset.Category switch
         {
             AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp
-                => PlanAssetDeletion(project, [asset]).AffectedMapCells.Count == 0,
+                => PlanAssetDeletion(project, [asset]) is { AffectedMapCells.Count: 0 } impact
+                    && !impact.AffectedMetatiles.Any(m => AutoTiler.IsInSet(project, m.Id)),
             AssetCategory.Sprite4Bpp or AssetCategory.Sprite8Bpp
                 => ReferenceIntegrityService.FindMapsReferencingSprite(project, asset.Id).Count == 0,
             _ => false, // Layer2: "unused" is undefined (never placed via a metatile/map grid)

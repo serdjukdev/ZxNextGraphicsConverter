@@ -762,10 +762,11 @@ public partial class MainWindow : Window
 
     private void MapEditor_OnClick(object sender, RoutedEventArgs e)
     {
-        var vm = new MapEditorViewModel(_viewModel.Project);
+        var vm = new MapEditorViewModel(_viewModel.Project, _viewModel.SourceImages, id => _viewModel.DecodeProjectSource(id)?.Decoded);
         var dialog = new MapEditorWindow { DataContext = vm, Owner = this };
         dialog.ShowDialog();
         if (vm.HasChanges) _viewModel.HasUnsavedChanges = true;
+        _viewModel.SyncMapEditorTiles(vm.AddedTiles, vm.RemovedTileIds);
         // Creating a brand-new map silently ensures both Kinds' reserved blank metatile for its
         // GridSize, which can in turn auto-create a reserved blank TILE the main tree doesn't know about yet.
         _viewModel.SyncReservedBlankAssetNodes();

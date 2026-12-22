@@ -10,6 +10,9 @@
         mc:Ignorable="d"
         Title="Set" Width="1080" Height="760" MinWidth="820" MinHeight="600"
         WindowStartupLocation="CenterOwner" ResizeMode="CanResize" PreviewKeyDown="Window_OnPreviewKeyDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
     <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
@@ -65,6 +68,8 @@
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,2">
                 <Button Content="Clear piece" Margin="0,0,6,4" Click="ClearSlot_OnClick" ToolTip="Empties the picked piece (Delete)." />
                 <Button Content="Undo" Margin="0,0,6,4" IsEnabled="{Binding CanUndo}" Click="Undo_OnClick" ToolTip="Takes back the last change of a piece (Ctrl+Z)." />
+                <Button Content="From picture..." Margin="0,0,6,4" IsEnabled="{Binding CanUsePicture}" Click="FromPicture_OnClick"
+                        ToolTip="Takes the pieces from an image: pick the part with the walls or pipes, the program works out where each one goes and makes the metatiles." />
                 <Button Content="Learn from selection..." Margin="0,0,0,4" IsEnabled="{Binding CanLearn}" Click="Learn_OnClick" ToolTipService.ShowOnDisabled="True"
                         ToolTip="Fills the pieces from an area of the map that is already drawn right. Select it with the Select tool before you open this window." />
             </WrapPanel>
@@ -114,9 +119,25 @@
             <Button DockPanel.Dock="Right" Content="Cancel" Width="80" Margin="12,0,8,0" IsCancel="True" VerticalAlignment="Center" />
             <CheckBox DockPanel.Dock="Left" Content="Map edge counts as filled" IsChecked="{Binding MapEdgeFilled}" VerticalAlignment="Center" Margin="0,0,14,0"
                       ToolTip="On: walls run off the map without a border there. Off: they are closed along the edge of the map." />
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0" Visibility="{Binding HasNewPictures, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="Colours per tile" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <TextBox Text="{Binding MaxColors, UpdateSourceTrigger=PropertyChanged}" Width="36" VerticalAlignment="Center"
+                         ToolTip="A new 8x8 tile with more colours is reduced to this many. Lower it when the palettes have no room." />
+            </StackPanel>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding CountText}" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding MessageText}" TextWrapping="Wrap" Foreground="#1A5FA7" />
+                <TextBlock Text="{Binding PlanText}" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsPlanError}" Value="True">
+                                    <Setter Property="Foreground" Value="Red" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
         </DockPanel>
     </Grid>

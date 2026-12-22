@@ -11,8 +11,8 @@ namespace ZxNext.Core.Conversion;
 /// <summary>One pair: the metatile and the place its new picture is cut from (top left corner, source pixels).</summary>
 public sealed record MetatilePicture(Metatile Metatile, SourceImage Source, byte[] Rgba32, int Width, int Height, int X, int Y);
 
-/// <summary>How the new pictures are converted. MaxColors: limit per 8x8 tile.</summary>
-public sealed record MetatileBatchSettings(DitherMode Dither, StretchMode Stretch, int MaxColors);
+/// <summary>How the new pictures are converted. MaxColors: limit per 8x8 tile. AllowFlips: a 4bpp tile may also be shared mirrored or rotated.</summary>
+public sealed record MetatileBatchSettings(DitherMode Dither, StretchMode Stretch, int MaxColors, bool AllowFlips = false);
 
 /// <param name="Error">Why nothing was changed.</param>
 /// <param name="MetatilesChanged">Metatiles that look different now (a pair with the same picture changes nothing).</param>
@@ -54,7 +54,7 @@ public static class MetatileBatchReplacer
         return plan.Success ? Run(project, pictures, settings) : plan;
     }
 
-    private static MetatileBatchResult Run(ProjectState project, IReadOnlyList<MetatilePicture> pictures, MetatileBatchSettings settings)
+    internal static MetatileBatchResult Run(ProjectState project, IReadOnlyList<MetatilePicture> pictures, MetatileBatchSettings settings)
     {
         if (pictures.Count == 0) return Fail("No pictures assigned.");
 
@@ -76,13 +76,21 @@ public static class MetatileBatchReplacer
         keep.UnionWith(animated);
         keep.UnionWith(project.TileFrameTables.SelectMany(t => t.TileIds));
 
+        // Shared tiles: the key of the tile each piece will show, and how it is turned.
+        var shown = new Dictionary<Piece, (string Key, int Turn)>(ReferenceEqualityComparer.Instance);
         var tileByKey = new Dictionary<string, Guid>();
         if (share)
         {
             var existing = ExistingTileIndex.Build(project, category, rootPath, null).Tiles;
+            var turns = settings.AllowFlips && category == AssetCategory.Tile4Bpp ? 8 : 1;
+            var newKeys = new HashSet<string>();
             foreach (var piece in pieces.Where(p => !p.IsTransparent))
             {
-                if (existing.TryGetValue(piece.Key, out var id)) tileByKey[piece.Key] = id;
+                var turn = Enumerable.Range(0, turns).FirstOrDefault(t => TurnedKey(piece.Key, t) is var k && (existing.ContainsKey(k) || newKeys.Contains(k)), -1);
+                var key = TurnedKey(piece.Key, Math.Max(0, turn));
+                if (turn < 0) newKeys.Add(key);
+                shown[piece] = (key, Math.Max(0, turn));
+                if (existing.TryGetValue(key, out var id)) tileByKey[key] = id;
             }
             keep.UnionWith(tileByKey.Values);
         }
@@ -102,7 +110,7 @@ public static class MetatileBatchReplacer
         foreach (var piece in pieces)
         {
             if (piece.IsTransparent && (share || !freed.Contains(piece.OldTile!))) continue; // shows the blank tile
-            if (share && (tileByKey.ContainsKey(piece.Key) || needed.Any(n => n.Key == piece.Key))) continue;
+            if (share && (tileByKey.ContainsKey(shown[piece].Key) || needed.Any(n => n.Key == shown[piece].Key))) continue;
             needed.Add(piece);
         }
         var unclaimed = freed.ToList();
@@ -168,8 +176,11 @@ public static class MetatileBatchReplacer
             var cell = piece.Cell;
             cell.TileAssetId = tileOfPiece.TryGetValue(piece, out var ownId) ? ownId
                 : piece.IsTransparent ? blankId
-                : tileByKey[piece.Key];
-            cell.MirrorX = cell.MirrorY = cell.Rotate = false;
+                : tileByKey[shown[piece].Key];
+            var turn = shown.TryGetValue(piece, out var look) ? look.Turn : 0;
+            cell.MirrorX = (turn & 1) != 0;
+            cell.MirrorY = (turn & 2) != 0;
+            cell.Rotate = (turn & 4) != 0;
             cell.PaletteSlotOverride = null;
         }
 
@@ -209,6 +220,25 @@ public static class MetatileBatchReplacer
     /// <summary>Same format as the keys of <see cref="ExistingTileIndex"/>.</summary>
     private static string KeyOf(ReadOnlySpan<char> signature) => Convert.ToBase64String(MemoryMarshal.AsBytes(signature));
 
+    /// <summary>In: the key of a picture, a turn (bits: mirror X, mirror Y, rotate). Out: the key of the tile that shows the picture when drawn with that turn.</summary>
+    private static string TurnedKey(string key, int turn)
+    {
+        if (turn == 0) return key;
+        bool mirrorX = (turn & 1) != 0, mirrorY = (turn & 2) != 0, rotate = (turn & 4) != 0;
+        var bytes = Convert.FromBase64String(key);
+        ReadOnlySpan<char> picture = MemoryMarshal.Cast<byte, char>(bytes);
+        const int size = 8;
+        var tile = new char[picture.Length];
+        for (var i = 0; i < tile.Length; i++)
+        {
+            // The hardware order: rotate flips the meaning of mirror X.
+            var x = mirrorX ^ rotate ? size - 1 - i % size : i % size;
+            var y = mirrorY ? size - 1 - i / size : i / size;
+            tile[rotate ? x * size + y : y * size + x] = picture[i];
+        }
+        return KeyOf(tile);
+    }
+
     /// <summary>True when the cell already shows exactly this piece, so its tile (and its animation) can stay.</summary>
     private static bool AlreadyShows(ProjectState project, Piece piece)
     {
@@ -219,7 +249,7 @@ public static class MetatileBatchReplacer
     }
 
     /// <summary>Removes the tiles and gives back the palette colours only they used.</summary>
-    private static void RemoveTiles(ProjectState project, AssetCategory category, List<GraphicsAsset> tiles)
+    internal static void RemoveTiles(ProjectState project, AssetCategory category, List<GraphicsAsset> tiles)
     {
         if (tiles.Count == 0) return;
         foreach (var tile in tiles) project.RemoveAsset(tile.Id);
@@ -253,7 +283,7 @@ public static class MetatileBatchReplacer
     }
 
     /// <summary>A copy to try the change on. Tiles, metatiles and tile palettes are copied, everything else is only read and stays shared.</summary>
-    private static ProjectState CopyTiles(ProjectState project)
+    internal static ProjectState CopyTiles(ProjectState project)
     {
         var copy = new ProjectState { MetatileGridSize = project.MetatileGridSize };
         copy.Tile4BppBank.RestoreSlots(project.Tile4BppBank.Slots.Select(s => s.Slots.ToList()));

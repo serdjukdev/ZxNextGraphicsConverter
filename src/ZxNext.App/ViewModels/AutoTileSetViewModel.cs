@@ -1,9 +1,15 @@
+using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ZxNext.App.Rendering;
 using ZxNext.Core.Conversion;
+using ZxNext.Core.Imaging;
 using ZxNext.Core.Model;
+using ZxNext.Core.PaletteAllocation;
 using ZxNext.Core.Project;
+using ZxNext.Core.Quantization;
+using ZxNext.Core.Settings;
 
 namespace ZxNext.App.ViewModels;
 
@@ -12,7 +18,7 @@ public sealed class AutoTileSetListItemViewModel(AutoTileSet set, ProjectState p
 {
     public AutoTileSet Set { get; } = set;
     public string Name => Set.Name;
-    public string CountLabel => $"{Set.Pieces.Count} of {AutoTiler.AllMasks.Count}";
+    public string CountLabel => $"{Set.Pieces.Count} of {AutoTiler.AllMasks.Count}, {(Set.Kind == MetatileKind.FourBpp ? "4bpp" : "8bpp")}";
 
     /// <summary>A 3x3 block of the set; null when it has no pieces.</summary>
     public BitmapSource? Preview { get; } = RenderBlock(set, project, cache);
@@ -34,14 +40,15 @@ public sealed class AutoTileSetListItemViewModel(AutoTileSet set, ProjectState p
     }
 }
 
-/// <summary>A metatile offered in the set window.</summary>
-public partial class SetMetatileViewModel(Metatile metatile, BitmapSource preview, string? otherSet) : ObservableObject
+/// <summary>A metatile offered in the set window, or a picture that becomes one when the set is saved.</summary>
+public partial class SetMetatileViewModel(Metatile metatile, BitmapSource preview, string? otherSet, bool isNew = false) : ObservableObject
 {
     public Metatile Metatile { get; } = metatile;
     public string Name => Metatile.Name;
     public BitmapSource Preview { get; } = preview;
     public bool IsFree => otherSet is null;
-    public string ToolTipText => otherSet is null ? Name : $"{Name}: already in set '{otherSet}'. A metatile can be in one set only.";
+    public bool IsNew => isNew;
+    public string ToolTipText => isNew ? $"{Name}: from the picture. It becomes a metatile when the set is saved, if a piece uses it." : otherSet is null ? Name : $"{Name}: already in set '{otherSet}'. A metatile can be in one set only.";
 
     /// <summary>Some slot of this set shows it.</summary>
     [ObservableProperty]
@@ -65,12 +72,17 @@ public partial class AutoTileSetViewModel : ObservableObject
     private readonly Stack<AutoTileSet> _undo = new();
     private readonly MapAsset? _learnMap;
     private readonly CellRect? _learnArea;
+    private readonly SourceImagesPanelViewModel? _sourcePanel;
+    private readonly Func<Guid, DecodedImage?>? _decode;
+
+    /// <summary>Pictures not in the project yet, by the id their pieces carry until the set is saved.</summary>
+    private readonly Dictionary<Guid, SetPicture> _newPictures = [];
 
     /// <summary>Slots in reading order of the sample drawing.</summary>
     private readonly List<byte> _slotOrder;
 
     public AutoTileSet Draft { get; private set; }
-    public IReadOnlyList<SetMetatileViewModel> Metatiles { get; }
+    public ObservableCollection<SetMetatileViewModel> Metatiles { get; }
 
     public int SampleColumns => AutoTiler.SampleDrawing[0].Length;
     public int SampleRows => AutoTiler.SampleDrawing.Length;
@@ -88,6 +100,23 @@ public partial class AutoTileSetViewModel : ObservableObject
 
     [ObservableProperty]
     private string messageText = "";
+
+    /// <summary>What saving adds to the project, or why it cannot be saved. Empty without new pictures.</summary>
+    [ObservableProperty]
+    private string planText = "";
+
+    [ObservableProperty]
+    private bool isPlanError;
+
+    [ObservableProperty]
+    private int maxColors;
+
+    public int MaxColorsLimit { get; }
+
+    [ObservableProperty]
+    private bool hasNewPictures;
+
+    public bool CanUsePicture => _sourcePanel is not null;
 
     public string SlotText => Describe(SelectedMask);
     public string CountText => $"{Draft.Pieces.Count} of {AutoTiler.AllMasks.Count} pieces set." +
@@ -108,12 +137,18 @@ public partial class AutoTileSetViewModel : ObservableObject
     }
 
     /// <summary>In: the set to edit (a copy is made), and the map with its selected area to learn from, if any.</summary>
-    public AutoTileSetViewModel(ProjectState project, AutoTileSet set, MapAsset? learnMap, CellRect? learnArea, MapRenderCache? cache = null)
+    public AutoTileSetViewModel(ProjectState project, AutoTileSet set, MapAsset? learnMap, CellRect? learnArea, MapRenderCache? cache = null,
+        SourceImagesPanelViewModel? sourcePanel = null, Func<Guid, DecodedImage?>? decode = null)
     {
         _project = project;
         _cache = cache;
         _learnMap = learnMap;
         _learnArea = learnArea;
+        _sourcePanel = sourcePanel;
+        _decode = decode;
+        var category = set.Kind == MetatileKind.FourBpp ? AssetCategory.Tile4Bpp : AssetCategory.Tile8Bpp;
+        MaxColorsLimit = category.UsesPaletteBank() ? PaletteBank.SlotUsableColors : category.FlatPaletteCapacity() - 1;
+        maxColors = MaxColorsLimit;
         Draft = set.Copy();
         SampleCells = AutoTiler.SampleDrawing.SelectMany(r => r.Select(c => c == '#')).ToArray();
         _slotOrder = Enumerable.Range(0, SampleCells.Length).Where(i => SampleCells[i]).Select(SampleMaskAt).Distinct().ToList();
@@ -121,8 +156,8 @@ public partial class AutoTileSetViewModel : ObservableObject
         var others = project.AutoTileSets.Where(s => s.Id != set.Id && s.Kind == set.Kind && s.GridSize == set.GridSize)
             .SelectMany(s => s.Pieces.Values.SelectMany(p => p).Select(p => (p.MetatileId, s.Name)))
             .DistinctBy(p => p.MetatileId).ToDictionary(p => p.MetatileId, p => p.Name);
-        Metatiles = project.Metatiles.Where(m => m.Kind == set.Kind && m.GridSize == set.GridSize && !m.IsReservedBlank).OrderBy(m => m.SortIndex)
-            .Select(m => new SetMetatileViewModel(m, TileGridBitmapRenderer.RenderMetatile(m, project, cache), others.GetValueOrDefault(m.Id))).ToList();
+        Metatiles = new ObservableCollection<SetMetatileViewModel>(project.Metatiles.Where(m => m.Kind == set.Kind && m.GridSize == set.GridSize && !m.IsReservedBlank).OrderBy(m => m.SortIndex)
+            .Select(m => new SetMetatileViewModel(m, TileGridBitmapRenderer.RenderMetatile(m, project, cache), others.GetValueOrDefault(m.Id))));
 
         for (var row = 1; row < TryRows - 1; row++)
         {
@@ -144,7 +179,10 @@ public partial class AutoTileSetViewModel : ObservableObject
 
     /// <summary>Same, but an empty slot shows the piece the map would get.</summary>
     public BitmapSource? MapPicture(byte mask, int cell) =>
-        AutoTiler.Resolve(Draft, mask) is { Count: > 0 } pieces ? PictureOf(pieces[cell % pieces.Count]) : null;
+        AutoTiler.Resolve(Draft, mask) is { Count: > 0 } pieces ? PictureOf(pieces[TryRolls[cell] % pieces.Count]) : null;
+
+    /// <summary>A random number per cell of the try field, so pieces with several pictures look as mixed as on the map, but do not flicker.</summary>
+    private static readonly int[] TryRolls = Enumerable.Range(0, TryColumns * TryRows).Select(_ => Random.Shared.Next()).ToArray();
 
     /// <summary>Puts a metatile into the picked slot: instead of what is there, or next to it as one more random variant. A slot that was empty hands over to the next empty one.</summary>
     public void Place(SetMetatileViewModel item, bool asVariant)
@@ -223,6 +261,63 @@ public partial class AutoTileSetViewModel : ObservableObject
               (several > 0 ? $" {several} slot(s) have more than one picture: they are used at random, remove the wrong ones." : "");
     }
 
+    /// <summary>Out: what the picture window works on.</summary>
+    public SetPictureViewModel? OpenPicture() => _sourcePanel is null || _decode is null ? null : new SetPictureViewModel(_sourcePanel, _decode, Draft.GridSize * 8);
+
+    /// <summary>Puts the pictures into the list and into the pieces they were recognised as, instead of what is there.</summary>
+    public void AddPictures(SetPictureImport import)
+    {
+        if (import.Source.Thumbnail is not { } sheet) return;
+        PushUndo();
+        var ids = new List<Guid>();
+        foreach (var cell in import.Cells)
+        {
+            var known = _newPictures.FirstOrDefault(p => p.Value.Source == import.Source.Model && p.Value.X == cell.X && p.Value.Y == cell.Y);
+            if (known.Value is not null)
+            {
+                ids.Add(known.Key);
+                continue;
+            }
+            var metatile = new Metatile { Name = $"{cell.X},{cell.Y}", Kind = Draft.Kind, GridSize = Draft.GridSize, Cells = [], SortIndex = -1 };
+            var preview = new CroppedBitmap(sheet, new Int32Rect(cell.X, cell.Y, cell.Width, cell.Height));
+            _newPictures[metatile.Id] = new SetPicture(import.Source.Model, import.Image.Rgba32, import.Image.Width, import.Image.Height, cell.X, cell.Y);
+            _pictures[new AutoTilePiece(metatile.Id)] = preview;
+            Metatiles.Insert(ids.Count, new SetMetatileViewModel(metatile, preview, null, isNew: true));
+            ids.Add(metatile.Id);
+        }
+        foreach (var (mask, cells) in import.Pieces) Draft.Pieces[mask] = cells.Select(c => new AutoTilePiece(ids[c])).ToList();
+        SelectNextEmpty();
+        Refresh();
+        MessageText = import.Pieces.Count > 0
+            ? $"Took {import.Pieces.Count} piece(s) from the picture. Try them below, then save."
+            : $"{import.Cells.Count} picture(s) are first in the list: click them into the pieces.";
+    }
+
+    private MetatileBatchSettings BuildSettings()
+    {
+        var settings = AppSettingsStore.Load();
+        return new MetatileBatchSettings(settings.DefaultDitherMode ?? DitherMode.None, settings.DefaultStretchMode ?? StretchMode.Off, Math.Clamp(MaxColors, 1, MaxColorsLimit));
+    }
+
+    /// <summary>Works out what saving adds. Out: false when it cannot be saved.</summary>
+    public bool UpdatePlan()
+    {
+        IsPlanError = false;
+        PlanText = "";
+        if (!HasNewPictures) return true;
+        var plan = AutoTileSetBuilder.Plan(_project, Draft, _newPictures, BuildSettings());
+        IsPlanError = plan.Error is not null;
+        PlanText = plan.Error ?? $"Saving adds {plan.NewMetatiles} metatile(s) and {plan.NewTiles.Count} tile(s)" +
+            (plan.ReusedMetatiles > 0 ? $", {plan.ReusedMetatiles} picture(s) are in the project already" : "") +
+            $"; left: {plan.FreeMetatileSlots} metatile slot(s){(plan.FreeTileSlots is { } free ? $", {free} tile slot(s)" : "")}.";
+        return !IsPlanError;
+    }
+
+    /// <summary>Adds the new metatiles to the project. Out: the set with them, or the reason nothing was added.</summary>
+    public SetBuildResult Build() => AutoTileSetBuilder.Apply(_project, Draft, _newPictures, BuildSettings());
+
+    partial void OnMaxColorsChanged(int value) => Changed?.Invoke();
+
     private void SelectNextEmpty()
     {
         var start = _slotOrder.IndexOf(SelectedMask) + 1;
@@ -241,6 +336,7 @@ public partial class AutoTileSetViewModel : ObservableObject
         RefreshVariants();
         var used = Draft.Pieces.Values.SelectMany(p => p).Select(p => p.MetatileId).ToHashSet();
         foreach (var item in Metatiles) item.IsUsed = used.Contains(item.Metatile.Id);
+        HasNewPictures = used.Any(_newPictures.ContainsKey);
         OnPropertyChanged(nameof(CountText));
         OnPropertyChanged(nameof(CanUndo));
         Changed?.Invoke();
@@ -248,7 +344,7 @@ public partial class AutoTileSetViewModel : ObservableObject
 
     private void RefreshVariants() => Variants = Draft.Pieces.TryGetValue(SelectedMask, out var pieces)
         ? pieces.Where(p => PictureOf(p) is not null)
-            .Select(p => new SetVariantViewModel(p, PictureOf(p)!, _project.Metatiles.First(m => m.Id == p.MetatileId).Name)).ToList()
+            .Select(p => new SetVariantViewModel(p, PictureOf(p)!, Metatiles.First(m => m.Metatile.Id == p.MetatileId).Name)).ToList()
         : [];
 
     partial void OnSelectedMaskChanged(byte value)

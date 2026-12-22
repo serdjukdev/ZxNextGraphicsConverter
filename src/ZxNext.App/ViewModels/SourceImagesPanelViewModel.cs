@@ -108,6 +108,24 @@ public partial class SourceImagesPanelViewModel : ObservableObject
         }
     }
 
+    /// <summary>Asks for one file and adds it, for windows that need a picture right away. Out: false when cancelled.</summary>
+    public bool BrowseForFile()
+    {
+        var settings = AppSettingsStore.Load();
+        var dialog = new OpenFileDialog
+        {
+            Title = "Add an image to the project and use it",
+            Filter = "Images (*.png;*.bmp;*.jpg;*.jpeg)|*.png;*.bmp;*.jpg;*.jpeg",
+            InitialDirectory = settings.LastImportDirectory ?? ""
+        };
+        if (dialog.ShowDialog() != true) return false;
+
+        AddFile(dialog.FileName);
+        settings.LastImportDirectory = Path.GetDirectoryName(dialog.FileName);
+        AppSettingsStore.Save(settings);
+        return true;
+    }
+
     /// <summary>In: a file on disk; rememberPath false for a temp file (clipboard), so "Reload from disk" doesn't offer it.</summary>
     public void AddFile(string path, bool rememberPath = true)
     {

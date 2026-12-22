@@ -553,11 +553,16 @@ public partial class MetatileEditorViewModel : ObservableObject
         // Being placed on a map is no longer a hard block — confirm the cascade instead (affected cells
         // become Blank, see MetatileService.DeleteCascading).
         var maps = ReferenceIntegrityService.FindMapsReferencingMetatile(_project, metatile);
+        var warnings = AutoTiler.DescribeLosses(_project, [metatile]);
         if (maps.Count > 0)
         {
             var detail = string.Join(", ", maps.Select(x => $"{x.Map.Name} ({x.CellCount} cell(s))"));
+            warnings.Insert(0, $"'{metatile.Name}' is placed on map(s) {detail}. Those cells will become Blank (the Map Editor still shows them faintly).");
+        }
+        if (warnings.Count > 0)
+        {
             var confirm = ScrollableMessageWindow.Show(
-                $"'{metatile.Name}' is placed on map(s) {detail}. Those cells will become Blank (the Map Editor still shows them faintly). This cannot be undone.\n\nDelete anyway?",
+                $"Delete '{metatile.Name}'?\n\n{string.Join("\n", warnings)}\nThis cannot be undone.",
                 "Delete metatile", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
         }
@@ -592,6 +597,7 @@ public partial class MetatileEditorViewModel : ObservableObject
             if (impact.AffectedMetatiles.Count > 0)
             {
                 confirmLines.Add($"Also deletes {impact.AffectedMetatiles.Count} metatile(s) that use it: {string.Join(", ", impact.AffectedMetatiles.Select(m => m.Name))}.");
+                confirmLines.AddRange(AutoTiler.DescribeLosses(_project, impact.AffectedMetatiles));
             }
             if (impact.AffectedMapCells.Count > 0)
             {
@@ -648,6 +654,7 @@ public partial class MetatileEditorViewModel : ObservableObject
     private void DeleteUnused()
     {
         var toDelete = new List<Metatile>();
+        var inSets = 0;
         foreach (var item in Metatiles)
         {
             var metatile = item.Metatile;
@@ -658,22 +665,25 @@ public partial class MetatileEditorViewModel : ObservableObject
                 var tileAsset = _project.Assets.FirstOrDefault(a => a.Id == metatile.Cells[0].TileAssetId);
                 if (tileAsset is null || tileAsset.IsReservedBlank || tileAsset.IsLocked) continue;
                 if (CascadeDeletionService.PlanAssetDeletion(_project, [tileAsset]).AffectedMapCells.Count > 0) continue;
-                toDelete.Add(metatile);
+                if (CascadeDeletionService.PlanAssetDeletion(_project, [tileAsset]).AffectedMetatiles.Any(m => AutoTiler.IsInSet(_project, m.Id))) inSets++;
+                else toDelete.Add(metatile);
             }
             else if (ReferenceIntegrityService.FindMapsReferencingMetatile(_project, metatile).Count == 0)
             {
-                toDelete.Add(metatile);
+                if (AutoTiler.IsInSet(_project, metatile.Id)) inSets++;
+                else toDelete.Add(metatile);
             }
         }
+        var keptText = inSets > 0 ? $" {inSets} not on any map stay: a set uses them." : "";
 
         if (toDelete.Count == 0)
         {
-            StatusText = "No unused metatiles to delete.";
+            StatusText = "No unused metatiles to delete." + keptText;
             IsStatusError = false;
             return;
         }
 
-        DeleteMetatilesBatch(toDelete, $"Delete {toDelete.Count} unused metatile(s)?", "Delete unused metatiles");
+        DeleteMetatilesBatch(toDelete, $"Delete {toDelete.Count} unused metatile(s)?{keptText}", "Delete unused metatiles");
     }
 
     /// <summary>
@@ -729,6 +739,7 @@ public partial class MetatileEditorViewModel : ObservableObject
             string.Join(", ", metatiles.Where(m => !m.IsReservedBlank).Select(m => m.Name)),
             "",
         };
+        confirmLines.AddRange(AutoTiler.DescribeLosses(_project, metatiles));
         if (lockedSkipped > 0)
         {
             confirmLines.Add($"{lockedSkipped} locked tile(s) will be skipped.");

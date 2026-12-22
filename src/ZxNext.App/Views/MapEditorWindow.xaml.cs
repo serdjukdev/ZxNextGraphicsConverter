@@ -291,7 +291,20 @@ public partial class MapEditorWindow : Window
     {
         if (vm.EditSet(set, name) is not { } editor) return;
         var window = new AutoTileSetWindow { DataContext = editor, Owner = this };
-        if (window.ShowDialog() == true) vm.SaveSet(editor.Draft);
+        if (window.ShowDialog() != true) return;
+        if (vm.SaveSet(editor) is { } error) MessageBox.Show(this, error, "Set", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private void ReplaceWithSetMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MapEditorViewModel vm || sender is not MenuItem { DataContext: AutoTileSetListItemViewModel item }) return;
+        if (item.Set.Pieces.Count == 0)
+        {
+            MessageBox.Show(this, "This set has no pieces yet.", "Set", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var window = new ReplaceWithSetWindow(item.Name, vm.OldMetatilesFor(item.Set)) { Owner = this };
+        if (window.ShowDialog() == true) vm.ReplaceOldMetatiles(item.Set, window.Chosen.Select(c => c.Metatile).ToList());
     }
 
     private void RenameSetMenuItem_OnClick(object sender, RoutedEventArgs e)

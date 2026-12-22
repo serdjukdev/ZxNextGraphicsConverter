@@ -85,6 +85,9 @@ public partial class MapEditorViewModel : ObservableObject
     /// <summary>Cells already rolled by Random paint this stroke: each cell gets one roll per stroke.</summary>
     private readonly HashSet<int> _strokeRolledCells = new();
 
+    /// <summary>Cell the set brush was on last in this stroke, -1 = none yet.</summary>
+    private int _strokeLastSetCell = -1;
+
     /// <summary>Set true by a successful Create/Delete/paint/erase/undo/visibility toggle/reorder — read once by the caller (MainWindow) after the dialog closes, to decide whether to mark the project as having unsaved changes.</summary>
     public bool HasChanges { get; private set; }
 
@@ -169,7 +172,7 @@ public partial class MapEditorViewModel : ObservableObject
         RemovedPreview = bitmap;
     }
 
-    /// <summary>Redraws the cells of <paramref name="target"/> inside <paramref name="pixelRect"/>; the rect may stick out of the map.</summary>
+    /// <summary>Redraws the cells of <paramref name="target"/> inside <paramref name="pixelRect"/>; the rect may stick out of the map. A trace stays under what the layers above it have there.</summary>
     private void DrawRemovedCells(WriteableBitmap target, MapAsset map, Int32Rect pixelRect)
     {
         var size = map.CellPixelSize;
@@ -193,7 +196,13 @@ public partial class MapEditorViewModel : ObservableObject
             {
                 foreach (var (kind, blank) in layers)
                 {
-                    if (RemovedAt(map, kind, row * map.Width + col, blank) is not { } found) continue;
+                    var cell = row * map.Width + col;
+                    if ((kind == MetatileKind.FourBpp ? map.TilemapLayer : map.TileLayer8Bpp).MetatileIndices[cell] != blank)
+                    {
+                        for (var y = 0; y < size; y++) Array.Clear(buffer, ((row - row0) * size + y) * stride + (col - col0) * size * 4, size * 4);
+                        continue;
+                    }
+                    if (RemovedAt(map, kind, cell, blank) is not { } found) continue;
                     for (var y = 0; y < size; y++)
                     {
                         var to = ((row - row0) * size + y) * stride + (col - col0) * size * 4;
@@ -568,9 +577,19 @@ public partial class MapEditorViewModel : ObservableObject
     [RelayCommand]
     private void SelectSelectTool() => IsSelectToolActive = true;
 
-    public MapEditorViewModel(ProjectState project)
+    private readonly SourceImagesPanelViewModel? _sourcePanel;
+    private readonly Func<Guid, ZxNext.Core.Imaging.DecodedImage?>? _decode;
+
+    /// <summary>Tiles added and removed here, which the Project Tree has to be told about after the window closes.</summary>
+    public List<GraphicsAsset> AddedTiles { get; } = [];
+    public List<Guid> RemovedTileIds { get; } = [];
+
+    /// <summary>In: the project; its source images and how to get one's pixels, for sets made from a picture.</summary>
+    public MapEditorViewModel(ProjectState project, SourceImagesPanelViewModel? sourcePanel = null, Func<Guid, ZxNext.Core.Imaging.DecodedImage?>? decode = null)
     {
         _project = project;
+        _sourcePanel = sourcePanel;
+        _decode = decode;
         foreach (var row in LayerOrder)
         {
             row.PropertyChanged += (_, _) => OnLayerVisibilityChanged();
@@ -808,7 +827,7 @@ public partial class MapEditorViewModel : ObservableObject
         if (!IsGridLayerActive) IsFillToolActive = false; // Fill only works on a grid layer
         RefreshMetatilePalette();
         RefreshTemplatePalette();
-        RefreshSetPalette();
+        if (SelectedPaletteSet is { } picked && (!IsGridLayerActive || picked.Set.Kind != ActiveKind)) SelectedPaletteSet = null;
         RefreshPaintAttributes();
     }
 
@@ -1151,18 +1170,19 @@ public partial class MapEditorViewModel : ObservableObject
     {
         if (value is null) return;
         (SelectedPaletteMetatile, SelectedPaletteTemplate) = (null, null);
+        SetActiveLayer(value.Set.Kind == MetatileKind.FourBpp ? MapLayerKind.Tilemap : MapLayerKind.TileLayer8Bpp);
         if (!_isEyedropping && IsFillToolActive && GridSelection is not null) FillGridSelection(erase: false);
     }
 
     private MetatileKind ActiveKind => ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp;
 
-    /// <summary>Sets of the active layer's Kind and the map's metatile size, like <see cref="RefreshTemplatePalette"/>.</summary>
+    /// <summary>Sets of the map's metatile size, of both layers: an empty list on the other layer looked like the sets were lost. Picking one goes to its layer.</summary>
     private void RefreshSetPalette()
     {
-        SetPalette = SelectedMap is null || !IsGridLayerActive
+        SetPalette = SelectedMap is null
             ? []
             : new ObservableCollection<AutoTileSetListItemViewModel>(
-                _project.AutoTileSets.Where(s => s.Kind == ActiveKind && s.GridSize == SelectedMap.Map.MetatileGridSize)
+                _project.AutoTileSets.Where(s => s.GridSize == SelectedMap.Map.MetatileGridSize)
                     .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(s => new AutoTileSetListItemViewModel(s, _project, _renderCache)));
     }
@@ -1175,7 +1195,51 @@ public partial class MapEditorViewModel : ObservableObject
     {
         if (SelectedMap is null || !IsGridLayerActive) return null;
         set ??= new AutoTileSet { Name = name.Trim(), Kind = ActiveKind, GridSize = SelectedMap.Map.MetatileGridSize };
-        return new AutoTileSetViewModel(_project, set, SelectedMap.Map, GridSelection, _renderCache);
+        return new AutoTileSetViewModel(_project, set, SelectedMap.Map, GridSelection, _renderCache, _sourcePanel, _decode);
+    }
+
+    /// <summary>In: what the set window worked on. Adds the metatiles made from a picture, then stores the set. Out: null, or why nothing was changed.</summary>
+    public string? SaveSet(AutoTileSetViewModel editor)
+    {
+        var result = editor.Build();
+        if (result.Set is not { } set) return result.Error;
+        AddedTiles.AddRange(result.NewTiles);
+        _renderCache.Clear(); // new tiles can move palettes
+        if (result.NewMetatiles > 0) RefreshMetatilePalette();
+        SaveSet(set);
+        if (result.NewMetatiles > 0) StatusText += $" Added {result.NewMetatiles} metatile(s) and {result.NewTiles.Count} tile(s).";
+        return null;
+    }
+
+    /// <summary>Metatiles <paramref name="set"/> could take the place of: every one that is in no set, with its number of cells on all maps.</summary>
+    public List<Views.OldMetatileItem> OldMetatilesFor(AutoTileSet set)
+    {
+        var inSets = _project.AutoTileSets.SelectMany(s => s.Pieces.Values.SelectMany(p => p)).Select(p => p.MetatileId).ToHashSet();
+        var counts = new int[256];
+        foreach (var map in _project.Maps.Where(m => m.MetatileGridSize == set.GridSize))
+        {
+            foreach (var value in (set.Kind == MetatileKind.FourBpp ? map.TilemapLayer : map.TileLayer8Bpp).MetatileIndices) counts[value]++;
+        }
+        return _project.Metatiles.Where(m => m.Kind == set.Kind && m.GridSize == set.GridSize && !m.IsReservedBlank && !inSets.Contains(m.Id))
+            .OrderBy(m => m.SortIndex)
+            .Select(m => new Views.OldMetatileItem(m, TileGridBitmapRenderer.RenderMetatile(m, _project, _renderCache), counts[m.SortIndex])).ToList();
+    }
+
+    /// <summary>Redraws the old metatiles with the set on all maps and deletes them. Not undoable: metatile indices move, so the undo history goes too.</summary>
+    public void ReplaceOldMetatiles(AutoTileSet set, IReadOnlyList<Metatile> old)
+    {
+        var result = AutoTileSetBuilder.ReplaceOnMaps(_project, set, old.Select(m => m.Id).ToHashSet(), Random.Shared);
+        RemovedTileIds.AddRange(result.RemovedTiles);
+        _undoStack.Clear();
+        _redoStack.Clear();
+        _renderCache.Clear();
+        RefreshMetatilePalette();
+        RefreshTemplatePalette();
+        ReloadSets(set);
+        RenderPreview();
+        foreach (var map in Maps) map.RefreshPreview(_project, _renderCache);
+        StatusText = $"Redrew {result.Cells} cell(s) on {result.Maps} map(s) with '{set.Name}'. Deleted {result.RemovedMetatiles} old metatile(s) and {result.RemovedTiles.Count} tile(s)." +
+            (result.KeptMetatiles > 0 ? $" {result.KeptMetatiles} stay: a template or an animation uses them." : "");
     }
 
     /// <summary>Stores an edited or new set and picks it. Not undoable, like templates. Cells already on the map stay as they are.</summary>
@@ -1218,7 +1282,7 @@ public partial class MapEditorViewModel : ObservableObject
     }
 
     /// <summary>In: cells of the active grid layer. Draws them with the picked set, or erases them, and fixes the pieces around. Runs inside the caller's stroke.</summary>
-    private void ApplySet(IReadOnlyCollection<int> cells, bool erase)
+    private void ApplySet(IReadOnlyCollection<int> cells, bool erase, bool reroll = true)
     {
         if (SelectedMap is null || SelectedPaletteSet is not { } item || cells.Count == 0) return;
         if (!erase && item.Set.Pieces.Count == 0)
@@ -1231,7 +1295,7 @@ public partial class MapEditorViewModel : ObservableObject
         var map = SelectedMap.Map;
         var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
         var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;
-        var writes = AutoTiler.Plan(_project, map, ActiveKind, cells, erase ? null : item.Set, Random.Shared);
+        var writes = AutoTiler.Plan(_project, map, ActiveKind, cells, erase ? null : item.Set, Random.Shared, reroll);
         if (writes.Count == 0) return;
         foreach (var write in writes)
         {
@@ -1327,6 +1391,7 @@ public partial class MapEditorViewModel : ObservableObject
         _strokeOriginalAttributes.Clear();
         _strokeRemovedSprites.Clear();
         _strokeRolledCells.Clear();
+        _strokeLastSetCell = -1;
         _strokeChangedAnything = false;
     }
 
@@ -1457,7 +1522,9 @@ public partial class MapEditorViewModel : ObservableObject
 
         if (SelectedPaletteSet is not null)
         {
-            ApplySet([index], forceErase);
+            // Rolls each time the brush comes to a cell, not while it stays there.
+            ApplySet([index], forceErase, reroll: index != _strokeLastSetCell);
+            _strokeLastSetCell = index;
             return;
         }
 

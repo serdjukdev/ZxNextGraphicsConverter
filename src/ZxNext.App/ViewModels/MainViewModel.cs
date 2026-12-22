@@ -173,6 +173,17 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
+    /// <summary>In: tiles the Map Editor added (sets from a picture) and removed (replaced metatiles). Brings the tree up to date; tile palettes may have moved, so undo is cleared.</summary>
+    public void SyncMapEditorTiles(IReadOnlyList<GraphicsAsset> added, IReadOnlyList<Guid> removed)
+    {
+        if (added.Count == 0 && removed.Count == 0) return;
+        foreach (var id in removed) Tree.RemoveAssetNode(id, _project);
+        foreach (var tile in added.Where(t => _project.Assets.Contains(t))) Tree.AddAssetNode(tile, _project);
+        Tree.ClearMultiSelection();
+        _undoStack.Clear();
+        OnSelectionChanged();
+    }
+
     /// <summary>
     /// Removes the tree nodes for assets deleted from OUTSIDE the main tree — currently only the Metatile
     /// Editor's GridSize=1 "deleting a metatile really means deleting its one tile" path (see
@@ -1399,6 +1410,7 @@ public partial class MainViewModel : ObservableObject
             if (impact.AffectedMetatiles.Count > 0)
             {
                 confirmLines.Add($"Also deletes {impact.AffectedMetatiles.Count} metatile(s) that use them: {string.Join(", ", impact.AffectedMetatiles.Select(m => m.Name))}.");
+                confirmLines.AddRange(AutoTiler.DescribeLosses(_project, impact.AffectedMetatiles));
             }
             if (impact.AffectedMapCells.Count > 0)
             {

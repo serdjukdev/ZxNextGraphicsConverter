@@ -202,6 +202,7 @@ public static class ProjectService
                     TilemapDataFile = tilemapEntryName,
                     TileLayer8BppDataFile = tileLayer8BppEntryName,
                     TilemapAttributesDataFile = tilemapAttributesEntryName,
+                    RemovedMetatiles = map.RemovedMetatiles.Count == 0 ? null : map.RemovedMetatiles.Select(ToRemovedDto).ToList(),
                     SpriteLayer = map.SpriteLayer.Select(s => new SpritePlacementDto
                     {
                         Id = s.Id,
@@ -431,6 +432,7 @@ public static class ProjectService
                         : mapDto.MetatileGridSize == 1 ? new byte[mapDto.Width * mapDto.Height] : []
                 },
                 TileLayer8Bpp = new MapGridLayer { MetatileIndices = ReadMapEntry(mapDto.TileLayer8BppDataFile) },
+                RemovedMetatiles = ReadRemoved(mapDto),
                 SpriteLayer = mapDto.SpriteLayer.Select(s => new SpritePlacement
                 {
                     Id = s.Id,
@@ -516,6 +518,39 @@ public static class ProjectService
         EnsureReservedBlankAssets(project);
 
         return project;
+    }
+
+    private static RemovedMetatileDto ToRemovedDto(RemovedMetatile removed)
+    {
+        var pixels = new byte[removed.Pixels.Length * sizeof(ushort)];
+        Buffer.BlockCopy(removed.Pixels, 0, pixels, 0, pixels.Length);
+        var cells = new byte[removed.Cells.Length * sizeof(int)];
+        Buffer.BlockCopy(removed.Cells, 0, cells, 0, cells.Length);
+        return new RemovedMetatileDto
+        {
+            MetatileId = removed.MetatileId, Name = removed.Name, Kind = removed.Kind, PixelSize = removed.PixelSize, Pixels = pixels, Cells = cells
+        };
+    }
+
+    /// <summary>Deleted metatiles of one map. A broken record is skipped: it is only a hint, never worth failing the load.</summary>
+    private static List<RemovedMetatile> ReadRemoved(MapDto map)
+    {
+        var result = new List<RemovedMetatile>();
+        foreach (var dto in map.RemovedMetatiles ?? [])
+        {
+            if (dto.PixelSize != map.MetatileGridSize * 8 || dto.Pixels.Length != dto.PixelSize * dto.PixelSize * sizeof(ushort)) continue;
+            var pixels = new ushort[dto.PixelSize * dto.PixelSize];
+            Buffer.BlockCopy(dto.Pixels, 0, pixels, 0, dto.Pixels.Length);
+            var cells = new int[dto.Cells.Length / sizeof(int)];
+            Buffer.BlockCopy(dto.Cells, 0, cells, 0, cells.Length * sizeof(int));
+            cells = cells.Where(c => c >= 0 && c < map.Width * map.Height).ToArray();
+            if (cells.Length == 0) continue;
+            result.Add(new RemovedMetatile
+            {
+                MetatileId = dto.MetatileId, Name = dto.Name, Kind = dto.Kind, PixelSize = dto.PixelSize, Pixels = pixels, Cells = cells
+            });
+        }
+        return result;
     }
 
     /// <summary>

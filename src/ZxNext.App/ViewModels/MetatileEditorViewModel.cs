@@ -557,7 +557,7 @@ public partial class MetatileEditorViewModel : ObservableObject
         {
             var detail = string.Join(", ", maps.Select(x => $"{x.Map.Name} ({x.CellCount} cell(s))"));
             var confirm = ScrollableMessageWindow.Show(
-                $"'{metatile.Name}' is placed on map(s) {detail}. Those cells will become Blank. This cannot be undone.\n\nDelete anyway?",
+                $"'{metatile.Name}' is placed on map(s) {detail}. Those cells will become Blank (the Map Editor still shows them faintly). This cannot be undone.\n\nDelete anyway?",
                 "Delete metatile", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
         }
@@ -596,7 +596,7 @@ public partial class MetatileEditorViewModel : ObservableObject
             if (impact.AffectedMapCells.Count > 0)
             {
                 var cellDetail = string.Join(", ", impact.AffectedMapCells.Select(x => $"{x.Map.Name} ({x.CellCount} cell(s))"));
-                confirmLines.Add($"{impact.AffectedMapCells.Sum(x => x.CellCount)} map cell(s) will become Blank: {cellDetail}.");
+                confirmLines.Add($"{impact.AffectedMapCells.Sum(x => x.CellCount)} map cell(s) will become Blank (the Map Editor still shows them faintly): {cellDetail}.");
             }
         }
         confirmLines.Add("This cannot be undone.");
@@ -736,7 +736,7 @@ public partial class MetatileEditorViewModel : ObservableObject
         if (perMapCells.Count > 0)
         {
             var detail = string.Join(", ", perMapCells.Select(kv => $"{kv.Key.Name} ({kv.Value} cell(s))"));
-            confirmLines.Add($"{perMapCells.Values.Sum()} map cell(s) will become Blank: {detail}.");
+            confirmLines.Add($"{perMapCells.Values.Sum()} map cell(s) will become Blank (the Map Editor still shows them faintly): {detail}.");
         }
         confirmLines.Add("This cannot be undone.");
 

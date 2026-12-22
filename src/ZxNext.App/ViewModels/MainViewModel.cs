@@ -1403,7 +1403,7 @@ public partial class MainViewModel : ObservableObject
             if (impact.AffectedMapCells.Count > 0)
             {
                 var cellDetail = string.Join(", ", impact.AffectedMapCells.Select(x => $"{x.Map.Name} ({x.CellCount} cell(s))"));
-                confirmLines.Add($"{impact.AffectedMapCells.Sum(x => x.CellCount)} map cell(s) will become Blank: {cellDetail}.");
+                confirmLines.Add($"{impact.AffectedMapCells.Sum(x => x.CellCount)} map cell(s) will become Blank (the Map Editor still shows them faintly): {cellDetail}.");
             }
             if (impact.AffectedSpritePlacements.Count > 0)
             {

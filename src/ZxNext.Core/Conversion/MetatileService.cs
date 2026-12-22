@@ -176,6 +176,7 @@ public static class MetatileService
         if (!metatile.IsReservedBlank)
         {
             var blankIndex = (byte)ReservedBlankAssetService.EnsureBlankMetatile(project, metatile.Kind, metatile.GridSize).SortIndex;
+            RemovedMetatileRecorder.Record(project, metatile); // after EnsureBlankMetatile: it may move SortIndex
             var targetIndex = (byte)metatile.SortIndex;
             foreach (var map in project.Maps)
             {

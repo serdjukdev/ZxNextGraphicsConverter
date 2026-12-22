@@ -38,6 +38,9 @@ public class MapAsset
     /// </summary>
     public List<MapLayerKind> LayerOrder { get; set; } = [MapLayerKind.Sprites, MapLayerKind.TileLayer8Bpp, MapLayerKind.Tilemap];
 
+    /// <summary>Deleted metatiles that stood on this map, shown faintly by the Map Editor on cells still blank. Never exported. Replace the list, do not change it.</summary>
+    public IReadOnlyList<RemovedMetatile> RemovedMetatiles { get; set; } = [];
+
     /// <summary>One grid cell's size in pixels: a metatile is MetatileGridSize x MetatileGridSize tiles of 8x8 pixels each.</summary>
     public int CellPixelSize => MetatileGridSize * 8;
 
@@ -75,6 +78,7 @@ public class MapAsset
         TilemapLayer.MetatileIndices = plan.NewTilemapIndices;
         TilemapLayer.CellAttributes = plan.NewTilemapCellAttributes;
         TileLayer8Bpp.MetatileIndices = plan.NewTileLayer8BppIndices;
+        RemovedMetatiles = plan.RemovedMetatiles;
         SpriteLayer.Clear();
         SpriteLayer.AddRange(plan.KeptSprites);
     }

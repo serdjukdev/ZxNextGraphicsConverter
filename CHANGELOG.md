@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added: the Map Editor remembers metatiles you delete. Their cells still become blank, but the old picture stays there faintly, so you can see where the walls were, and the line under the canvas names it ('Removed: wall_3'). Shift+click with Fill on one puts the picked metatile everywhere the old one stood on that layer. 'Show removed' turns this off and on, 'Clear removed' forgets it for the map (undoable). Saved with the project, never exported. Metatiles deleted in earlier versions are not remembered.
+
+- Changed: the Map Editor's 'Show grid' and 'Show descriptions' checkboxes moved to their own row under the canvas hint, so they fit in a narrow window.
+
 - Added: 'Replace images of several...' on the right-click menu of the Metatile Editor's list gives many metatiles new pictures in one window. Pair each metatile with a cell of a source image by clicking, or drag over cells to hand them out in order; one cell can go to several metatiles, and pairs can come from different images. All pairs are counted together: equal 8x8 tiles are shared, tiles the project already has are reused, and old tiles nothing shows any more are freed first, so a full tile set can be swapped whole. The window shows the new, freed and remaining tile slots as you go, and if something does not fit, nothing is changed. Metatiles keep their names and indices, so maps stay as they are.
 
 - Added: Shift+click with the Map Editor's Fill tool replaces the clicked metatile with the picked one everywhere on the active layer of the map, or only inside the selection when you click in one. Ctrl+Shift+click replaces it with blank. One undo step, and the status line says how many cells changed.

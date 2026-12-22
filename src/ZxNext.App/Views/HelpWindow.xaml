@@ -379,6 +379,9 @@
                         <TextBlock Style="{StaticResource TermStyle}" Text="'Show descriptions' checkbox" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="On (the default): an object's description, written in the Object Editor, is added to its tooltip in the object palette and shows as a hint next to the cursor over a placed object (hidden while a mouse button is held). Off: no description hints. Per session, like Show grid." />
 
+                        <TextBlock Style="{StaticResource TermStyle}" Text="'Show removed' checkbox / 'Clear removed' button" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="When you delete a metatile (or a tile it uses) that stands on a map, its cells become blank, but the map remembers what stood there and shows it faintly, so you still see where the walls were. Painting over a cell hides its trace; erasing the cell shows it again. The line under the canvas names it: 'Removed: wall_3'. Shift+click a trace with the Fill tool to put the picked metatile everywhere that metatile stood on this layer (only inside the selection, if you click in one). 'Show removed' turns the traces off and on for this session. 'Clear removed' forgets them all on this map, one undo step. They are saved with the project and never exported. Metatiles deleted before this existed left no trace, and a trace cut off by Resize or Trim is lost." />
+
                         <TextBlock Style="{StaticResource TermStyle}" Text="'Show grid' checkbox" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="Toggles a faint 8x8 tile grid plus a brighter metatile-size grid, shared by all layers. This is a per-session preference, not saved with the map or project." />
 

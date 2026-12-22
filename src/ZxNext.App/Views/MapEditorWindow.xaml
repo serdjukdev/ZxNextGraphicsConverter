@@ -404,12 +404,8 @@
 
         <!-- Column 4: the map canvas -->
         <DockPanel Grid.Column="4">
-            <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" FontWeight="Bold" VerticalAlignment="Center" TextWrapping="Wrap">
+            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBlock FontWeight="Bold" Margin="0,0,0,4" TextWrapping="Wrap">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Text" Value="Canvas: click to place. Ctrl=erase, Shift=snap to grid. Wheel=zoom, middle-drag=pan." />
@@ -421,12 +417,16 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox Content="Show grid" IsChecked="{Binding IsGridVisible}" VerticalAlignment="Center" />
-                    <CheckBox Content="Show descriptions" IsChecked="{Binding ShowObjectDescriptions}" VerticalAlignment="Center" Margin="10,0,0,0"
+                <WrapPanel>
+                    <CheckBox Content="Show grid" IsChecked="{Binding IsGridVisible}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                    <CheckBox Content="Show descriptions" IsChecked="{Binding ShowObjectDescriptions}" VerticalAlignment="Center" Margin="0,0,10,0"
                               ToolTip="Shows each object's description (written in the Object Editor) in the object palette's tooltip and as a hint when the cursor is over a placed object." />
-                </StackPanel>
-            </Grid>
+                    <CheckBox Content="Show removed" IsChecked="{Binding ShowRemoved}" IsEnabled="{Binding HasRemoved}" VerticalAlignment="Center" Margin="0,0,10,0"
+                              ToolTip="Shows deleted metatiles faintly where they stood, on cells that are still blank. Shift+click with Fill on one puts the picked metatile everywhere it stood. Never exported." />
+                    <Button Content="Clear removed" Command="{Binding ClearRemovedCommand}" Style="{StaticResource FlatButtonStyle}" Margin="0"
+                            ToolTip="Forgets the deleted metatiles of this map, so 'Show removed' has nothing left to show. Undo with Ctrl+Z." />
+                </WrapPanel>
+            </StackPanel>
             <Border DockPanel.Dock="Bottom" Margin="0,6,0,0" Padding="4,2" BorderBrush="#999" BorderThickness="1" Background="#F5F5F5">
                 <TextBlock x:Name="CursorPositionText" FontFamily="Consolas" FontSize="11" Text="" />
             </Border>
@@ -450,6 +450,7 @@
                             <ScaleTransform x:Name="MapZoomTransform" ScaleX="1" ScaleY="1" />
                         </Grid.LayoutTransform>
                         <Image x:Name="MapImage" Source="{Binding MapPreview}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <Image Source="{Binding RemovedPreview}" Opacity="0.4" Stretch="None" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="NearestNeighbor" />
                         <Canvas x:Name="GridOverlay" IsHitTestVisible="False" />
                         <Canvas x:Name="LinksOverlay" IsHitTestVisible="False" />
                         <Canvas x:Name="ObjectToolOverlay" IsHitTestVisible="False" />

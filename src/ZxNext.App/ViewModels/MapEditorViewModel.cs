@@ -103,6 +103,118 @@ public partial class MapEditorViewModel : ObservableObject
     [ObservableProperty]
     private WriteableBitmap? mapPreview;
 
+    /// <summary>Deleted metatiles on the cells still blank, drawn faintly over <see cref="MapPreview"/>. Null: none, or switched off.</summary>
+    [ObservableProperty]
+    private WriteableBitmap? removedPreview;
+
+    /// <summary>"Show removed" checkbox. Not persisted, like <see cref="IsGridVisible"/>.</summary>
+    [ObservableProperty]
+    private bool showRemoved = true;
+
+    /// <summary>The selected map remembers deleted metatiles: enables "Show removed" and "Clear removed".</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ClearRemovedCommand))]
+    private bool hasRemoved;
+
+    /// <summary>What was removed from each cell of the selected map, with its picture as BGRA. Rebuilt by <see cref="RenderRemoved"/>.</summary>
+    private readonly Dictionary<(MetatileKind Kind, int Cell), (RemovedMetatile Removed, byte[] Bgra)> _removedByCell = [];
+
+    partial void OnShowRemovedChanged(bool value) => RenderRemoved();
+
+    /// <summary>Forgets every deleted metatile of the selected map. One undo step.</summary>
+    [RelayCommand(CanExecute = nameof(HasRemoved))]
+    private void ClearRemoved()
+    {
+        if (SelectedMap is null) return;
+        var map = SelectedMap.Map;
+        var previous = map.RemovedMetatiles;
+        map.RemovedMetatiles = [];
+        PushUndo(
+            undo: () => { map.RemovedMetatiles = previous; RenderRemoved(); },
+            redo: () => { map.RemovedMetatiles = []; RenderRemoved(); });
+        HasChanges = true;
+        RenderRemoved();
+        StatusText = "Cleared the traces of removed metatiles on this map (Ctrl+Z brings them back).";
+        IsStatusError = false;
+    }
+
+    /// <summary>Rebuilds <see cref="RemovedPreview"/> for the selected map.</summary>
+    private void RenderRemoved()
+    {
+        _removedByCell.Clear();
+        var map = SelectedMap?.Map;
+        HasRemoved = map is { RemovedMetatiles.Count: > 0 };
+        if (map is null || !HasRemoved || !ShowRemoved)
+        {
+            RemovedPreview = null;
+            return;
+        }
+
+        foreach (var removed in map.RemovedMetatiles)
+        {
+            var bgra = new byte[removed.Pixels.Length * 4];
+            for (var i = 0; i < removed.Pixels.Length; i++)
+            {
+                var value = removed.Pixels[i];
+                if (value == RemovedMetatile.Transparent) continue;
+                (bgra[i * 4 + 2], bgra[i * 4 + 1], bgra[i * 4]) =
+                    new NextColor((byte)(value >> 6 & 7), (byte)(value >> 3 & 7), (byte)(value & 7)).ToDisplayRgb24();
+                bgra[i * 4 + 3] = 255;
+            }
+            foreach (var cell in removed.Cells) _removedByCell[(removed.Kind, cell)] = (removed, bgra);
+        }
+
+        var bitmap = new WriteableBitmap(map.PixelWidth, map.PixelHeight, 96, 96, PixelFormats.Bgra32, null);
+        DrawRemovedCells(bitmap, map, new Int32Rect(0, 0, map.PixelWidth, map.PixelHeight));
+        RemovedPreview = bitmap;
+    }
+
+    /// <summary>Redraws the cells of <paramref name="target"/> inside <paramref name="pixelRect"/>; the rect may stick out of the map.</summary>
+    private void DrawRemovedCells(WriteableBitmap target, MapAsset map, Int32Rect pixelRect)
+    {
+        var size = map.CellPixelSize;
+        var col0 = Math.Max(0, pixelRect.X / size);
+        var row0 = Math.Max(0, pixelRect.Y / size);
+        var col1 = Math.Min(map.Width - 1, (pixelRect.X + pixelRect.Width - 1) / size);
+        var row1 = Math.Min(map.Height - 1, (pixelRect.Y + pixelRect.Height - 1) / size);
+        if (col1 < col0 || row1 < row0) return;
+
+        var layers = LayerOrder.Reverse()
+            .Where(r => r is { IsVisible: true, Kind: not MapLayerKind.Sprites })
+            .Select(r => r.Kind == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp)
+            .Select(kind => (Kind: kind, Blank: BlankValueFor(kind, map.MetatileGridSize)))
+            .ToList();
+
+        var stride = (col1 - col0 + 1) * size * 4;
+        var buffer = new byte[stride * (row1 - row0 + 1) * size];
+        for (var row = row0; row <= row1; row++)
+        {
+            for (var col = col0; col <= col1; col++)
+            {
+                foreach (var (kind, blank) in layers)
+                {
+                    if (RemovedAt(map, kind, row * map.Width + col, blank) is not { } found) continue;
+                    for (var y = 0; y < size; y++)
+                    {
+                        var to = ((row - row0) * size + y) * stride + (col - col0) * size * 4;
+                        for (var from = y * size * 4; from < (y + 1) * size * 4; from += 4, to += 4)
+                        {
+                            if (found.Bgra[from + 3] != 0) Array.Copy(found.Bgra, from, buffer, to, 4);
+                        }
+                    }
+                }
+            }
+        }
+        target.WritePixels(new Int32Rect(col0 * size, row0 * size, (col1 - col0 + 1) * size, (row1 - row0 + 1) * size), buffer, stride, 0);
+    }
+
+    /// <summary>What was removed from a cell that is still blank; null when nothing, painted over, or "Show removed" is off.</summary>
+    private (RemovedMetatile Removed, byte[] Bgra)? RemovedAt(MapAsset map, MetatileKind kind, int cell, byte blank)
+    {
+        var layer = kind == MetatileKind.FourBpp ? map.TilemapLayer : map.TileLayer8Bpp;
+        return layer.MetatileIndices[cell] == blank && _removedByCell.TryGetValue((kind, cell), out var found) ? found : null;
+    }
+
     public ObservableCollection<LayerRowViewModel> LayerOrder { get; } =
     [
         new LayerRowViewModel(MapLayerKind.Sprites, "Sprites"),
@@ -526,7 +638,7 @@ public partial class MapEditorViewModel : ObservableObject
             (byte[])map.TilemapLayer.CellAttributes.Clone(),
             (byte[])map.TileLayer8Bpp.MetatileIndices.Clone(),
             CloneSprites(map.SpriteLayer),
-            0, 0, 0);
+            0, 0, 0) { RemovedMetatiles = map.RemovedMetatiles };
 
         map.ApplyResizePlan(plan);
         ClearSelection(); // old selection coordinates are almost certainly meaningless against the new bounds
@@ -624,6 +736,7 @@ public partial class MapEditorViewModel : ObservableObject
         if (value is null)
         {
             MapPreview = null;
+            RenderRemoved();
             return;
         }
 
@@ -1298,6 +1411,8 @@ public partial class MapEditorViewModel : ObservableObject
         var kind = ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp;
         var value = layer.MetatileIndices[row * map.Width + col];
         var metatile = _project.Metatiles.FirstOrDefault(m => m.Kind == kind && m.GridSize == map.MetatileGridSize && m.SortIndex == value);
+        if (metatile is { IsReservedBlank: true } && RemovedAt(map, kind, row * map.Width + col, value) is { } trace)
+            return $"Removed: {trace.Removed.Name}";
         return metatile is null ? null : $"{(map.MetatileGridSize == 1 ? "Tile" : "Metatile")}: {metatile.Name}";
     }
 
@@ -1379,7 +1494,8 @@ public partial class MapEditorViewModel : ObservableObject
     /// 4-connected to the clicked one that holds the same metatile (and, on a 1x1 Tilemap, the same
     /// mirror/rotate/palette byte), with the selected metatile and the "Paint with" attributes. With a
     /// selection, only inside it; a click outside it drops the selection first. One undo step.
-    /// <paramref name="everywhere"/> (Shift held): every such cell of the layer, connected or not.
+    /// <paramref name="everywhere"/> (Shift held): every such cell of the layer, connected or not. On the
+    /// trace of a deleted metatile: only the cells it was removed from.
     /// </summary>
     public void FloodFillAt(int pixelX, int pixelY, bool erase, bool everywhere = false)
     {
@@ -1419,6 +1535,9 @@ public partial class MapEditorViewModel : ObservableObject
         var oldValue = layer.MetatileIndices[startIndex];
         var oldAttr = isTileMode ? layer.CellAttributes[startIndex] : (byte)0;
         if (!random && oldValue == newValue && oldAttr == newAttr) return; // already that: nothing to fill
+
+        var kind = ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp;
+        var trace = everywhere && oldValue == BlankValueFor(kind, map.MetatileGridSize) ? RemovedAt(map, kind, startIndex, oldValue)?.Removed : null;
 
         var visited = new bool[map.Width * map.Height];
         var pending = new Stack<int>();
@@ -1461,7 +1580,7 @@ public partial class MapEditorViewModel : ObservableObject
         EndStroke();
         if (everywhere)
         {
-            StatusText = $"Replaced {filled} cell(s) {(GridSelection is null ? "on this layer of the map" : "inside the selection")}.";
+            StatusText = $"{(trace is null ? "Replaced" : $"Filled the place of removed '{trace.Name}':")} {filled} cell(s) {(GridSelection is null ? "on this layer of the map" : "inside the selection")}.";
             IsStatusError = false;
         }
 
@@ -1471,7 +1590,11 @@ public partial class MapEditorViewModel : ObservableObject
             var index = row * map.Width + col;
             if (visited[index]) return;
             if (layer.MetatileIndices[index] != oldValue) return;
-            if (isTileMode && layer.CellAttributes[index] != oldAttr) return;
+            if (trace is not null)
+            {
+                if (RemovedAt(map, kind, index, oldValue)?.Removed.MetatileId != trace.MetatileId) return;
+            }
+            else if (isTileMode && layer.CellAttributes[index] != oldAttr) return;
             visited[index] = true;
             pending.Push(index);
         }
@@ -2335,12 +2458,14 @@ public partial class MapEditorViewModel : ObservableObject
         if (SelectedMap is null)
         {
             MapPreview = null;
+            RenderRemoved();
             return;
         }
 
         // LayerOrder is displayed top(front)-to-bottom(back); RenderMap wants back-to-front.
         var drawOrderBackToFront = LayerOrder.Select(r => r.Kind).Reverse().ToList();
         MapPreview = TileGridBitmapRenderer.RenderMap(SelectedMap.Map, _project, drawOrderBackToFront, _renderCache);
+        RenderRemoved();
     }
 
     /// <summary>
@@ -2363,6 +2488,7 @@ public partial class MapEditorViewModel : ObservableObject
 
         var drawOrderBackToFront = LayerOrder.Select(r => r.Kind).Reverse().ToList();
         TileGridBitmapRenderer.RenderMapRegionInto(MapPreview, SelectedMap.Map, _project, _renderCache, drawOrderBackToFront, pixelRect);
+        if (RemovedPreview is { } removedBitmap) DrawRemovedCells(removedBitmap, SelectedMap.Map, pixelRect);
     }
 
     private void RefreshMapList() =>

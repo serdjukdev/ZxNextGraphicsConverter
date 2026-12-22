@@ -16,7 +16,11 @@ public record MapResizePlan(
     List<SpritePlacement> KeptSprites,
     int DroppedTileCount,
     int Dropped8BppCount,
-    int DroppedSpriteCount);
+    int DroppedSpriteCount)
+{
+    /// <summary>The map's <see cref="MapAsset.RemovedMetatiles"/> with cells moved to the new size.</summary>
+    public IReadOnlyList<RemovedMetatile> RemovedMetatiles { get; init; } = [];
+}
 
 /// <summary>
 /// Pure arithmetic for changing a <see cref="MapAsset"/>'s Width/Height: the shared primitive behind
@@ -95,7 +99,10 @@ public static class MapResizeCalculator
             }
         }
 
-        return new MapResizePlan(newWidth, newHeight, newTilemap, newTilemapCellAttributes, new8Bpp, keptSprites, droppedTiles, dropped8Bpp, droppedSprites);
+        return new MapResizePlan(newWidth, newHeight, newTilemap, newTilemapCellAttributes, new8Bpp, keptSprites, droppedTiles, dropped8Bpp, droppedSprites)
+        {
+            RemovedMetatiles = RemapRemoved(map, newWidth, newHeight, offsetX, offsetY)
+        };
     }
 
     /// <summary>
@@ -148,6 +155,16 @@ public static class MapResizeCalculator
 
         return Plan(map, newWidth, newHeight, offsetX, offsetY, tilemapBlankValue, tileLayer8BppBlankValue);
     }
+
+    private static List<RemovedMetatile> RemapRemoved(MapAsset map, int newWidth, int newHeight, int offsetX, int offsetY) =>
+        map.RemovedMetatiles
+            .Select(r => r.WithCells(r.Cells
+                .Select(c => (Col: c % map.Width + offsetX, Row: c / map.Width + offsetY))
+                .Where(c => c.Col >= 0 && c.Row >= 0 && c.Col < newWidth && c.Row < newHeight)
+                .Select(c => c.Row * newWidth + c.Col)
+                .ToArray()))
+            .Where(r => r.Cells.Length > 0)
+            .ToList();
 
     private static (byte[] NewIndices, int DroppedCount) RemapGridLayer(
         byte[] indices, int oldWidth, int oldHeight, int newWidth, int newHeight, int offsetX, int offsetY, byte blankValue)

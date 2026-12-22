@@ -258,6 +258,17 @@ public class ObjectSubtypeDto
 /// <see cref="AssetDto.PackedDataFile"/>), never inlined here. The sprite list is small and structured,
 /// so it stays inline JSON like <see cref="PaletteBankDto.Slots"/>.
 /// </summary>
+/// <summary>See <see cref="Model.RemovedMetatile"/>. Pixels: 2 bytes each, Cells: 4 bytes each, little-endian.</summary>
+public class RemovedMetatileDto
+{
+    public Guid MetatileId { get; set; }
+    public string Name { get; set; } = "";
+    public MetatileKind Kind { get; set; }
+    public int PixelSize { get; set; }
+    public byte[] Pixels { get; set; } = [];
+    public byte[] Cells { get; set; } = [];
+}
+
 public class MapDto
 {
     public Guid Id { get; set; }
@@ -271,6 +282,8 @@ public class MapDto
 
     /// <summary>Only set for a GridSize=1 map — the sidecar file holding <see cref="Model.MapGridLayer.CellAttributes"/>'s raw bytes for the Tilemap layer (same "raw bytes, sidecar zip entry" convention as <see cref="TilemapDataFile"/>). Null for every other GridSize, and for a map saved before this field existed — <see cref="ProjectService.Load"/> falls back to an all-zero (no overrides) array of the right length in both cases.</summary>
     public string? TilemapAttributesDataFile { get; set; }
+    /// <summary>Null when there are none, and in files saved before this field existed.</summary>
+    public List<RemovedMetatileDto>? RemovedMetatiles { get; set; }
     public List<SpritePlacementDto> SpriteLayer { get; set; } = [];
     public bool TilemapLayerVisible { get; set; } = true;
     public bool TileLayer8BppVisible { get; set; } = true;

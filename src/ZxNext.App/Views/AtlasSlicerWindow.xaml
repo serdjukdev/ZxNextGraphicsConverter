@@ -6,95 +6,120 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008/design"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="Slice Atlas" SizeToContent="WidthAndHeight" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize">
+        Title="Slice Atlas" Width="760" Height="760" MinWidth="620" MinHeight="620"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
-    <StackPanel Margin="14">
-        <TextBlock TextWrapping="Wrap" MaxWidth="420" Margin="0,0,0,10"
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="0,0,0,8"
                    Text="This image is larger than one cell. Set the grid below, then slice it into individual tiles/sprites." />
 
-        <Border BorderBrush="#666" BorderThickness="1" HorizontalAlignment="Left">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxWidth="520" MaxHeight="420">
-                <Grid x:Name="PreviewHost" Cursor="Hand" MouseLeftButtonDown="PreviewHost_OnMouseLeftButtonDown">
+        <DockPanel Grid.Row="1" Margin="0,0,0,4">
+            <Button DockPanel.Dock="Right" Content="Fit" Margin="8,0,0,0" VerticalAlignment="Center" Click="Fit_OnClick"
+                    ToolTip="Show the whole picture again." />
+            <TextBlock DockPanel.Dock="Left" Text="Zoom" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <TextBlock x:Name="ZoomLabel" DockPanel.Dock="Left" FontSize="11" FontWeight="Bold" VerticalAlignment="Center" MinWidth="44" />
+            <TextBlock FontSize="11" Foreground="Gray" VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"
+                       Text="Click or drag over cells to include or exclude them. Wheel zooms, middle button drags the picture." />
+        </DockPanel>
+
+        <Border Grid.Row="2" BorderBrush="#666" BorderThickness="1">
+            <ScrollViewer x:Name="PreviewScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          Background="#222"
+                          SizeChanged="PreviewScroll_OnSizeChanged"
+                          PreviewMouseWheel="PreviewScroll_OnPreviewMouseWheel"
+                          PreviewMouseDown="PreviewScroll_OnPreviewMouseDown"
+                          PreviewMouseMove="PreviewScroll_OnPreviewMouseMove"
+                          PreviewMouseUp="PreviewScroll_OnPreviewMouseUp"
+                          LostMouseCapture="PreviewScroll_OnLostMouseCapture">
+                <Grid x:Name="PreviewHost" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#222"
+                      MouseLeftButtonDown="PreviewHost_OnMouseLeftButtonDown"
+                      MouseMove="PreviewHost_OnMouseMove"
+                      MouseLeftButtonUp="PreviewHost_OnMouseLeftButtonUp"
+                      LostMouseCapture="PreviewHost_OnLostMouseCapture">
                     <Image x:Name="PreviewImage" Source="{Binding SourcePreview}" Stretch="None"
                            RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                    <Canvas x:Name="GridOverlay" IsHitTestVisible="False" />
+                    <Canvas IsHitTestVisible="False">
+                        <Path x:Name="IncludedCells" Stroke="LimeGreen" />
+                        <Path x:Name="ExcludedCells" Stroke="Red" Fill="#5AC80000" />
+                    </Canvas>
                 </Grid>
             </ScrollViewer>
         </Border>
 
-        <TextBlock Margin="0,4,0,0" FontSize="11" Foreground="Gray"
-                   Text="Click a cell/block to include or exclude it from the conversion." />
+        <StackPanel Grid.Row="3">
+            <Grid Margin="0,10,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                    <TextBlock Text="Offset left" FontSize="11" />
+                    <TextBox Text="{Binding OffsetLeft, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                    <TextBlock Text="Offset top" FontSize="11" />
+                    <TextBox Text="{Binding OffsetTop, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Spacing" FontSize="11" />
+                    <TextBox Text="{Binding Spacing, UpdateSourceTrigger=PropertyChanged}" />
+                </StackPanel>
+            </Grid>
 
-        <Grid Margin="0,10,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                <TextBlock Text="Offset left" FontSize="11" />
-                <TextBox Text="{Binding OffsetLeft, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding CanEditFrameSize}"
+                        Visibility="{Binding IsFrameMode, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Size of one animation frame, in 8x8 tiles. Frames are cut left to right, top to bottom, and so are the tiles inside each frame. Locked when the folder already has a frame table or an animation target: use another sub-folder for another size."
+                        ToolTipService.ShowOnDisabled="True">
+                <TextBlock Text="Frame size, tiles:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <TextBox Text="{Binding FrameWidthTiles, UpdateSourceTrigger=PropertyChanged}" Width="40" />
+                <TextBlock Text="x" VerticalAlignment="Center" Margin="6,0" />
+                <TextBox Text="{Binding FrameHeightTiles, UpdateSourceTrigger=PropertyChanged}" Width="40" />
             </StackPanel>
-            <StackPanel Grid.Column="1" Margin="0,0,8,0">
-                <TextBlock Text="Offset top" FontSize="11" />
-                <TextBox Text="{Binding OffsetTop, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-            <StackPanel Grid.Column="2">
-                <TextBlock Text="Spacing" FontSize="11" />
-                <TextBox Text="{Binding Spacing, UpdateSourceTrigger=PropertyChanged}" />
-            </StackPanel>
-        </Grid>
 
-        <StackPanel Orientation="Horizontal" Margin="0,10,0,0" IsEnabled="{Binding CanEditFrameSize}"
-                    Visibility="{Binding IsFrameMode, Converter={StaticResource BoolToVis}}"
-                    ToolTip="Size of one animation frame, in 8x8 tiles. Frames are cut left to right, top to bottom, and so are the tiles inside each frame. Locked when the folder already has a frame table or an animation target: use another sub-folder for another size."
-                    ToolTipService.ShowOnDisabled="True">
-            <TextBlock Text="Frame size, tiles:" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <TextBox Text="{Binding FrameWidthTiles, UpdateSourceTrigger=PropertyChanged}" Width="40" />
-            <TextBlock Text="x" VerticalAlignment="Center" Margin="6,0" />
-            <TextBox Text="{Binding FrameHeightTiles, UpdateSourceTrigger=PropertyChanged}" Width="40" />
+            <DockPanel Margin="0,10,0,0">
+                <Button DockPanel.Dock="Right" Content="Clear selection" Margin="8,0,0,0" Click="ClearSelection_OnClick" />
+                <Button DockPanel.Dock="Right" Content="Select all that fit" Margin="8,0,0,0" Click="SelectAllThatFit_OnClick" />
+                <TextBlock FontWeight="Bold" VerticalAlignment="Center">
+                    <Run Text="{Binding UnitsFoundLabel, Mode=OneWay}" /><Run Text="{Binding CellCount, Mode=OneWay}" />
+                </TextBlock>
+            </DockPanel>
+
+            <!-- Two lines are always reserved, so a longer text does not resize the preview above. -->
+            <TextBox Text="{Binding SelectionStatusText, Mode=OneWay}" Style="{StaticResource CopyableTextStyle}" MinHeight="34" Margin="0,6,0,0" />
+
+            <CheckBox Content="{Binding SkipDuplicatesLabel}"
+                      IsChecked="{Binding SkipDuplicateCells}" Margin="0,8,0,0"
+                      ToolTip="Compared after conversion to Next colours, both inside this picture and with the tiles (and metatiles) already in the folder, which are reused and take no new slot. In a Tile4Bpp sub-folder duplicates are looked for in that folder only, and the export adds a table of which tiles each frame is built from." />
+
+            <CheckBox Content="Pad incomplete edge cells with transparency" IsChecked="{Binding PadIncompleteEdgeCells}" Margin="0,8,0,0"
+                      Visibility="{Binding CanPadIncompleteEdgeCells, Converter={StaticResource BoolToVis}}"
+                      ToolTip="A trailing row/column that doesn't fully fit the cell size is normally dropped entirely: check this to keep it anyway, padded with transparent pixels up to the full cell size." />
+
+            <CheckBox x:Name="MetatileBlocksCheckBox"
+                      Content="Slice into metatile blocks (auto-creates a metatile per block)"
+                      IsChecked="{Binding SliceIntoMetatileBlocks}" Margin="0,8,0,0"
+                      Visibility="{Binding SupportsMetatileBlockSlicing, Converter={StaticResource BoolToVis}}"
+                      Checked="MetatileBlocksCheckBox_OnChecked"
+                      ToolTip="Cuts the atlas into NxN-tile blocks (N = this project's metatile size) instead of individual 8x8 tiles, splitting each block into its 8x8 tiles and auto-building a metatile from them." />
+
+            <CheckBox Content="Place the transparent tile first (index 0)" IsChecked="{Binding PlaceTransparentTileFirst}" Margin="0,4,0,0"
+                      Visibility="{Binding CanOfferTransparentTileFirst, Converter={StaticResource BoolToVis}}"
+                      ToolTip="This slice includes a fully transparent cell and this category has no designated transparent tile yet: put it at the front of the list so it's easy to find (e.g. as a 'walk-through' tile) instead of scrolling through the rest." />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button Content="Cancel" Width="80" Margin="0,0,8,0" IsCancel="True" Click="Cancel_OnClick" />
+                <Button Content="Slice &amp; Import" Width="120" IsDefault="True" Click="Confirm_OnClick" />
+            </StackPanel>
         </StackPanel>
-
-        <TextBlock Margin="0,10,0,0" FontWeight="Bold">
-            <Run Text="{Binding UnitsFoundLabel, Mode=OneWay}" /><Run Text="{Binding CellCount, Mode=OneWay}" />
-        </TextBlock>
-
-        <Grid Margin="0,6,0,0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox Grid.Column="0" Text="{Binding SelectionStatusText, Mode=OneWay}" Style="{StaticResource CopyableTextStyle}" MaxWidth="330" HorizontalAlignment="Left" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Select all that fit" Margin="8,0,0,0" Click="SelectAllThatFit_OnClick" />
-            <Button Grid.Column="2" Content="Clear selection" Margin="8,0,0,0" Click="ClearSelection_OnClick" />
-        </Grid>
-
-        <CheckBox Content="{Binding SkipDuplicatesLabel}"
-                  IsChecked="{Binding SkipDuplicateCells}" Margin="0,8,0,0"
-                  ToolTip="Compared after conversion to Next colours. In a Tile4Bpp sub-folder duplicates are looked for in that folder only, and the export adds a table of which tiles each frame is built from." />
-
-        <CheckBox Content="Pad incomplete edge cells with transparency" IsChecked="{Binding PadIncompleteEdgeCells}" Margin="0,8,0,0"
-                  Visibility="{Binding CanPadIncompleteEdgeCells, Converter={StaticResource BoolToVis}}"
-                  ToolTip="A trailing row/column that doesn't fully fit the cell size is normally dropped entirely — check this to keep it anyway, padded with transparent pixels up to the full cell size." />
-
-        <CheckBox x:Name="MetatileBlocksCheckBox"
-                  Content="Slice into metatile blocks (auto-creates a metatile per block)"
-                  IsChecked="{Binding SliceIntoMetatileBlocks}" Margin="0,8,0,0"
-                  Visibility="{Binding SupportsMetatileBlockSlicing, Converter={StaticResource BoolToVis}}"
-                  Checked="MetatileBlocksCheckBox_OnChecked"
-                  ToolTip="Cuts the atlas into NxN-tile blocks (N = this project's metatile size) instead of individual 8x8 tiles, splitting each block into its 8x8 tiles and auto-building a metatile from them." />
-
-        <CheckBox Content="Place the transparent tile first (index 0)" IsChecked="{Binding PlaceTransparentTileFirst}" Margin="0,4,0,0"
-                  Visibility="{Binding CanOfferTransparentTileFirst, Converter={StaticResource BoolToVis}}"
-                  ToolTip="This slice includes a fully transparent cell and this category has no designated transparent tile yet — put it at the front of the list so it's easy to find (e.g. as a 'walk-through' tile) instead of scrolling through the rest." />
-
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="Cancel" Width="80" Margin="0,0,8,0" IsCancel="True" Click="Cancel_OnClick" />
-            <Button Content="Slice &amp; Import" Width="120" IsDefault="True" Click="Confirm_OnClick" />
-        </StackPanel>
-    </StackPanel>
+    </Grid>
 </Window>

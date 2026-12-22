@@ -1,4 +1,8 @@
 using ZxNext.Core.AtlasSlicer;
+using ZxNext.Core.Conversion;
+using ZxNext.Core.Model;
+using ZxNext.Core.Project;
+using ZxNext.Core.Quantization;
 using Xunit;
 
 namespace ZxNext.Core.Tests;
@@ -311,5 +315,74 @@ public class AtlasCapacityPlannerTests
         // cell0 is real (included, uses budget); cell1 is entirely padding (transparent) -> free, not
         // auto-included by default (same "fully transparent" rule as any other blank cell).
         Assert.Equal([true, false], plan);
+    }
+
+    /// <summary>16x16 block whose four 8x8 tiles are solid colours; null = transparent.</summary>
+    private static byte[] Block((byte R, byte G, byte B)?[] tiles)
+    {
+        var rgba = new byte[16 * 16 * 4];
+        for (var y = 0; y < 16; y++)
+        {
+            for (var x = 0; x < 16; x++)
+            {
+                if (tiles[y / 8 * 2 + x / 8] is not { } c) continue;
+                var o = (y * 16 + x) * 4;
+                (rgba[o], rgba[o + 1], rgba[o + 2], rgba[o + 3]) = (c.R, c.G, c.B, 255);
+            }
+        }
+        return rgba;
+    }
+
+    private static Guid ImportTile(ProjectState project, byte[] block, int tile)
+    {
+        var cell = PixelRectExtractor.Extract(block, 16, new PixelRect(tile % 2 * 8, tile / 2 * 8, 8, 8));
+        var source = new SourceImage { FileName = $"t{project.Assets.Count}", FilePath = "", Width = 8, Height = 8 };
+        var result = AssetImporter.Import(project, source, cell, AssetCategory.Tile4Bpp, AssetCategory.Tile4Bpp.ToFolderPath(), DitherMode.None);
+        Assert.True(result.Success, result.Error);
+        return result.Asset!.Id;
+    }
+
+    private static (int Tiles, int Metatiles) Usage(ProjectState project, byte[] block, bool skipDuplicates = true)
+    {
+        var index = ExistingTileIndex.Build(project, AssetCategory.Tile4Bpp, AssetCategory.Tile4Bpp.ToFolderPath(), 2);
+        var cache = new AtlasSliceCache(index.Tiles.Keys.ToList(), index.Metatiles.Keys.ToList());
+        return AtlasCapacityPlanner.ComputeMetatileBlockUsage(block, 16, [new PixelRect(0, 0, 16, 16)], 2, skipDuplicates, [true], cache: cache);
+    }
+
+    [Fact]
+    public void ExistingProjectTilesAndMetatiles_CostNothing()
+    {
+        var project = new ProjectState { MetatileGridSize = 2 };
+        var block = Block([(255, 0, 0), (0, 255, 0), null, (0, 0, 255)]);
+        Assert.Equal((3, 1), Usage(project, block));
+
+        var red = ImportTile(project, block, 0);
+        var green = ImportTile(project, block, 1);
+        Assert.Equal((1, 1), Usage(project, block));
+        Assert.Equal((3, 1), Usage(project, block, skipDuplicates: false));
+
+        var blue = ImportTile(project, block, 3);
+        var blank = project.Assets.Single(a => a.IsReservedBlank && a.Category == AssetCategory.Tile4Bpp).Id;
+        Assert.Equal((0, 1), Usage(project, block));
+
+        var cells = new[] { red, green, blank, blue }.Select(id => new MetatileCell { TileAssetId = id }).ToList();
+        cells[0].MirrorX = true;
+        Assert.True(MetatileService.Create(project, "m", MetatileKind.FourBpp, 2, cells).Success);
+        Assert.Equal((0, 1), Usage(project, block)); // a mirrored metatile is not the same one
+
+        cells = new[] { red, green, blank, blue }.Select(id => new MetatileCell { TileAssetId = id }).ToList();
+        Assert.True(MetatileService.Create(project, "m2", MetatileKind.FourBpp, 2, cells).Success);
+        Assert.Equal((0, 0), Usage(project, block));
+    }
+
+    [Fact]
+    public void ExistingAnimationTarget_IsNotReused()
+    {
+        var project = new ProjectState { MetatileGridSize = 2 };
+        var block = Block([(255, 0, 0), (255, 0, 0), (255, 0, 0), (255, 0, 0)]);
+        var red = ImportTile(project, block, 0);
+        project.TileAnimations.Add(new TileAnimation { FolderPath = "Tile4Bpp/anim", TargetTileIds = [red] });
+
+        Assert.Equal((1, 1), Usage(project, block));
     }
 }

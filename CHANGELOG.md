@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added: in the Atlas Slicer the mouse wheel zooms the picture around the cursor (up to 32x), the middle button drags it, 'Fit' shows it whole again, and the window can be resized.
+
+- Added: holding the left button and dragging in the Atlas Slicer selects or deselects many cells at once. The first cell flips and every cell passed over gets the same state; cells that would go over a limit are left out and counted in the status line.
+
+- Changed: slicing with 'Skip duplicate cells' on now also reuses the tiles already in the target folder, and in metatile block mode the matching metatiles of the project, so they take no new slot. Compared by final Next colours. Tiles an animation replaces are not reused. Before, duplicates were looked for inside the picture only.
+
+- Changed: the Atlas Slicer's status line shows how many tile and metatile slots stay free after importing the current selection.
+
 - Fixed: replacing a metatile's image also changed every other metatile built from the same tiles, for example after three metatiles were given the same picture and their tiles were merged. Now only the chosen metatile changes: a tile another metatile uses is left alone and the chosen one gets a new tile. The confirmation says how many new tiles are created, and warns when a cell stops being animated because of it.
 
 - Fixed: replacing a metatile's image failed on a cell that needed a new tile when its new piece was fully transparent. The cell now becomes blank.

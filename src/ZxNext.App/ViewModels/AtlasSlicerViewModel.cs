@@ -34,6 +34,9 @@ public partial class AtlasSlicerViewModel : ObservableObject
     /// <summary>Dither + stretch the import will use (Settings defaults), so duplicates are judged on Next colours exactly as the import does.</summary>
     private readonly CellSignatureSettings _signatureSettings;
 
+    /// <summary>Cell keys of this picture and the tiles/metatiles the project already has, worked out once.</summary>
+    private readonly AtlasSliceCache _cache;
+
     private readonly int _tileCellWidth;
     private readonly int _tileCellHeight;
 
@@ -88,7 +91,7 @@ public partial class AtlasSlicerViewModel : ObservableObject
     [ObservableProperty]
     private int cellCount;
 
-    /// <summary>When true, cells whose pixels are byte-for-byte identical to an earlier cell in this same slice are skipped on import. Off by default in frame mode, where it also adds the frame table to the export.</summary>
+    /// <summary>When true, a cell that looks the same on the Next as an earlier cell of this slice, or as a tile already in the target folder, is not imported again. Off by default in frame mode, where it also adds the frame table to the export.</summary>
     [ObservableProperty]
     private bool skipDuplicateCells = true;
 
@@ -128,7 +131,7 @@ public partial class AtlasSlicerViewModel : ObservableObject
 
     /// <summary>
     /// Per-unit include/exclude flags, always present and always toggleable regardless of category —
-    /// clicking a cell/block in the preview flips its entry (see <see cref="ToggleUnit"/>). Index-aligned
+    /// clicking a cell/block in the preview flips its entry, dragging paints it (see <see cref="PaintUnits"/>). Index-aligned
     /// with <see cref="ComputeCellRects"/> in plain mode, or with the block rects in metatile-block mode.
     /// Defaults to a capacity-aware top-down fill only for categories/modes with an applicable cap (see
     /// <see cref="_remainingTileCapacity"/>/<see cref="_remainingMetatileCapacity"/>); everywhere else,
@@ -164,6 +167,8 @@ public partial class AtlasSlicerViewModel : ObservableObject
         var settings = AppSettingsStore.Load();
         _signatureSettings = new CellSignatureSettings(settings.DefaultDitherMode ?? DitherMode.None,
             LevelStretch.Measure(sourceRgba32, settings.DefaultStretchMode ?? StretchMode.Off));
+        var existing = ExistingTileIndex.Build(project, category, folderPath, project.MetatileGridSize);
+        _cache = new AtlasSliceCache(existing.Tiles.Keys.ToList(), existing.Metatiles.Keys.ToList());
         _categoryAlreadyHasTransparentTile = TransparentTileDetector.CategoryAlreadyHasTransparentTile(project, category);
         _categoryHasReservedBlankConcept = category is AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp;
         // Not offered for GridSize=1: a 1x1 "block" is identical to a plain tile slice, and
@@ -256,29 +261,71 @@ public partial class AtlasSlicerViewModel : ObservableObject
         RecomputeCellCount();
     }
 
-    /// <summary>
-    /// Flips one unit's include/exclude flag — the Atlas Slicer preview's click handler, always active
-    /// regardless of category/mode. Turning a unit OFF always succeeds (never increases cost). Turning
-    /// one ON is hard-blocked (the click is simply refused, with a status-text explanation) when doing so
-    /// would push the actual tile/metatile usage of the resulting set over whatever cap applies — the
-    /// whole point of having a cap is that you can't click your way past it.
-    /// </summary>
-    public void ToggleUnit(int index)
+    private bool _strokeActive;
+
+    /// <summary>What the current stroke sets: the opposite of the first unit it touched. Null until it touches one.</summary>
+    private bool? _strokeValue;
+
+    /// <summary>Units this stroke already handled, refused ones included.</summary>
+    private readonly HashSet<int> _strokeUnits = [];
+    private int _strokeRefused;
+
+    /// <summary>Mouse button pressed on the preview: starts a select/deselect stroke. A plain click is a stroke over one unit.</summary>
+    public void BeginStroke()
     {
-        if (index < 0 || index >= IncludedUnits.Count) return;
+        _strokeActive = true;
+        _strokeValue = null;
+        _strokeUnits.Clear();
+        _strokeRefused = 0;
+    }
 
-        var turningOn = !IncludedUnits[index];
+    /// <summary>
+    /// In: unit indices the pointer passed over, in order (-1 = no unit there). The first unit of the stroke
+    /// flips, every later one gets the same value. Turning a unit on is refused when the resulting set
+    /// would not fit the tile/metatile capacity; turning off always works.
+    /// </summary>
+    public void PaintUnits(IEnumerable<int> indices)
+    {
+        if (!_strokeActive) return;
+
+        var touched = indices.Where(i => i >= 0 && i < IncludedUnits.Count && _strokeUnits.Add(i)).ToList();
+        if (touched.Count == 0) return;
+
+        var value = _strokeValue ??= !IncludedUnits[touched[0]];
+        var changed = touched.Where(i => IncludedUnits[i] != value).ToList();
+        if (changed.Count == 0) return;
+
         var updated = IncludedUnits.ToList();
-        updated[index] = turningOn;
+        foreach (var i in changed) updated[i] = value;
 
-        if (turningOn && !FitsWithinCapacity(updated))
+        if (value && !FitsWithinCapacity(updated))
         {
-            var includedCount = IncludedUnits.Count(u => u);
-            SelectionStatusText = $"{includedCount}/{IncludedUnits.Count} selected — can't include this one, it would exceed the category's capacity.";
-            return;
+            // Not all of them fit: take them one by one.
+            foreach (var i in changed) updated[i] = false;
+            var accepted = 0;
+            foreach (var i in changed)
+            {
+                updated[i] = true;
+                if (FitsWithinCapacity(updated)) accepted++;
+                else
+                {
+                    updated[i] = false;
+                    _strokeRefused++;
+                }
+            }
+            if (accepted == 0) return;
         }
 
         IncludedUnits = updated;
+    }
+
+    /// <summary>Mouse button released: the full cost line is worked out now, not on every step of the drag.</summary>
+    public void EndStroke()
+    {
+        if (!_strokeActive) return;
+        _strokeActive = false;
+        UpdateSelectionStatusText();
+        if (_strokeRefused > 0) SelectionStatusText += $" {_strokeRefused} not included: no room.";
     }
 
     /// <summary>True if the ACTUAL tile/metatile usage of exactly the units marked included in <paramref name="candidate"/> fits every applicable cap — recomputed from scratch (not incrementally) so within-atlas dedup between units is always accounted for correctly.</summary>
@@ -289,12 +336,12 @@ public partial class AtlasSlicerViewModel : ObservableObject
         if (SliceIntoMetatileBlocks && ResolvedGridSize is { } gridSize)
         {
             if (_remainingTileCapacity == int.MaxValue && _remainingMetatileCapacity == int.MaxValue) return true;
-            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, candidate, _signatureSettings);
+            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, candidate, _signatureSettings, _cache);
             return tiles <= _remainingTileCapacity && metatiles <= _remainingMetatileCapacity;
         }
 
         if (_remainingTileCapacity == int.MaxValue) return true;
-        var used = AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, candidate, _signatureSettings);
+        var used = AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, candidate, _signatureSettings, _cache);
         return used <= _remainingTileCapacity;
     }
 
@@ -314,12 +361,12 @@ public partial class AtlasSlicerViewModel : ObservableObject
         {
             return _remainingTileCapacity < int.MaxValue || _remainingMetatileCapacity < int.MaxValue
                 ? AtlasCapacityPlanner.PlanMetatileBlockSlice(_sourceRgba32, SourceWidth, rects, gridSize,
-                    SkipDuplicateCells, _remainingTileCapacity, _remainingMetatileCapacity, seed, _signatureSettings)
+                    SkipDuplicateCells, _remainingTileCapacity, _remainingMetatileCapacity, seed, _signatureSettings, _cache)
                 : rects.Select(_ => true).ToList();
         }
 
         return _remainingTileCapacity < int.MaxValue
-            ? AtlasCapacityPlanner.PlanPlainSlice(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, _remainingTileCapacity, seed, _signatureSettings)
+            ? AtlasCapacityPlanner.PlanPlainSlice(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, _remainingTileCapacity, seed, _signatureSettings, _cache)
             : rects.Select(_ => true).ToList();
     }
 
@@ -327,13 +374,18 @@ public partial class AtlasSlicerViewModel : ObservableObject
     {
         var includedCount = IncludedUnits.Count(u => u);
         var total = IncludedUnits.Count;
-        var parts = new List<string> { $"{includedCount}/{total} selected" };
+        var selected = $"{includedCount}/{total} selected";
+        if (_strokeActive)
+        {
+            SelectionStatusText = selected;
+            return;
+        }
 
         if (IsFrameMode)
         {
             var newTiles = FrameBankSlicer.CountNewTiles(_sourceRgba32, SourceWidth, SourceHeight, ComputeCellRects(), FrameColumns, FrameRows,
                 SkipDuplicateCells, IncludedUnits, _signatureSettings, _existingFrameTiles);
-            SelectionStatusText = $"{parts[0]}, {newTiles} new tile(s), no tile limit in a sub-folder.";
+            SelectionStatusText = $"{selected}, {newTiles} new tile(s), no tile limit in a sub-folder.";
             return;
         }
 
@@ -341,18 +393,19 @@ public partial class AtlasSlicerViewModel : ObservableObject
         var rects = ComputeCellRects();
         if (SliceIntoMetatileBlocks && ResolvedGridSize is { } gridSize)
         {
-            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, IncludedUnits, _signatureSettings);
-            parts.Add($"{tiles} new tile(s), {metatiles} new metatile(s)");
+            var (tiles, metatiles) = AtlasCapacityPlanner.ComputeMetatileBlockUsage(_sourceRgba32, SourceWidth, rects, gridSize, SkipDuplicateCells, IncludedUnits, _signatureSettings, _cache);
+            SelectionStatusText = $"{selected}. {CostText("Tiles", tiles, _remainingTileCapacity)} {CostText("Metatiles", metatiles, _remainingMetatileCapacity)}";
         }
         else
         {
-            parts.Add($"{AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, IncludedUnits, _signatureSettings)} new tile(s)");
+            var tiles = AtlasCapacityPlanner.ComputePlainSliceUsage(_sourceRgba32, SourceWidth, SourceHeight, rects, SkipDuplicateCells, IncludedUnits, _signatureSettings, _cache);
+            SelectionStatusText = $"{selected}. {CostText("Tiles", tiles, _remainingTileCapacity)}";
         }
-
-        if (_remainingTileCapacity < int.MaxValue) parts.Add($"{_remainingTileCapacity} tile slot(s) left in category");
-        if (SliceIntoMetatileBlocks && _remainingMetatileCapacity < int.MaxValue) parts.Add($"{_remainingMetatileCapacity} metatile slot(s) left");
-        SelectionStatusText = string.Join(", ", parts) + ".";
     }
+
+    /// <summary>In: new items the selection adds, free slots before it (int.MaxValue = no limit). Out: "Tiles: 4 new, 54 free after import."</summary>
+    private static string CostText(string what, int added, int freeNow) =>
+        freeNow == int.MaxValue ? $"{what}: {added} new." : $"{what}: {added} new, {Math.Max(0, freeNow - added)} free after import.";
 
     public AtlasSliceParameters BuildParameters() => new()
     {
@@ -368,6 +421,7 @@ public partial class AtlasSlicerViewModel : ObservableObject
 
     private void RecomputeCellCount()
     {
+        _cache.ClearKeys();
         var rects = ComputeCellRects();
         CellCount = rects.Count;
         CanOfferTransparentTileFirst = !_categoryHasReservedBlankConcept && !_categoryAlreadyHasTransparentTile &&

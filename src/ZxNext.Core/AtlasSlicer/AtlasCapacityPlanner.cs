@@ -14,7 +14,8 @@ namespace ZxNext.Core.AtlasSlicer;
 /// import-time-only failure mode (see <c>AssetImporter</c>'s <c>PaletteOverflow</c>/<c>FlatPaletteFull</c>
 /// results). A cell/block flagged "free" here (fully transparent, or a within-this-slice duplicate when
 /// <c>skipDuplicateCells</c> is on) never consumes budget — mirrors exactly how the real import treats
-/// those two cases (<c>RedundantWithReservedBlank</c> / same-batch duplicate skip).
+/// those two cases (<c>RedundantWithReservedBlank</c> / same-batch duplicate skip). Tiles and metatiles the
+/// project already has (<see cref="AtlasSliceCache.ExistingTiles"/>) are free too while <c>skipDuplicateCells</c> is on.
 /// </summary>
 public static class AtlasCapacityPlanner
 {
@@ -35,24 +36,25 @@ public static class AtlasCapacityPlanner
     public static IReadOnlyList<bool> PlanPlainSlice(
         byte[] sourceRgba32, int sourceWidth, int sourceHeight, IReadOnlyList<PixelRect> cellRects,
         bool skipDuplicateCells, int remainingTileCapacity, IReadOnlyList<bool>? alreadyIncluded = null,
-        CellSignatureSettings signatureSettings = default)
+        CellSignatureSettings signatureSettings = default, AtlasSliceCache? cache = null)
     {
         var result = new bool[cellRects.Count];
-        var seenSignatures = new HashSet<string>();
+        cache ??= new AtlasSliceCache();
+        var seenSignatures = new HashSet<string>(skipDuplicateCells ? cache.ExistingTiles : []);
         var used = 0;
 
         for (var i = 0; i < cellRects.Count; i++)
         {
             var forcedIncluded = alreadyIncluded is not null && i < alreadyIncluded.Count && alreadyIncluded[i];
-            var cellRgba = PixelRectExtractor.ExtractPadded(sourceRgba32, sourceWidth, sourceHeight, cellRects[i]);
+            var key = cache.KeyOf(sourceRgba32, sourceWidth, sourceHeight, cellRects[i], signatureSettings);
 
-            if (IsFullyTransparent(cellRgba))
+            if (key is null)
             {
                 result[i] = forcedIncluded;
                 continue;
             }
 
-            var signature = skipDuplicateCells ? CellSignature.Of(cellRgba, cellRects[i].Width, cellRects[i].Height, signatureSettings) : null;
+            var signature = skipDuplicateCells ? key : null;
             var isDuplicate = signature is not null && seenSignatures.Contains(signature);
 
             if (isDuplicate || forcedIncluded || used < remainingTileCapacity)
@@ -86,11 +88,12 @@ public static class AtlasCapacityPlanner
     public static IReadOnlyList<bool> PlanMetatileBlockSlice(
         byte[] sourceRgba32, int sourceWidth, IReadOnlyList<PixelRect> blockRects, int gridSize,
         bool skipDuplicateCells, int remainingTileCapacity, int remainingMetatileCapacity,
-        IReadOnlyList<bool>? alreadyIncluded = null, CellSignatureSettings signatureSettings = default)
+        IReadOnlyList<bool>? alreadyIncluded = null, CellSignatureSettings signatureSettings = default, AtlasSliceCache? cache = null)
     {
         var result = new bool[blockRects.Count];
-        var seenSignatures = new HashSet<string>();
-        var seenMetatileSignatures = new HashSet<string>();
+        cache ??= new AtlasSliceCache();
+        var seenSignatures = new HashSet<string>(skipDuplicateCells ? cache.ExistingTiles : []);
+        var seenMetatileSignatures = new HashSet<string>(skipDuplicateCells ? cache.ExistingMetatiles : []);
         var tilesUsed = 0;
         var metatilesUsed = 0;
 
@@ -99,7 +102,7 @@ public static class AtlasCapacityPlanner
             var subRects = AtlasSliceParameters.ComputeSubCellRects(blockRects[i], gridSize);
             var forcedIncluded = alreadyIncluded is not null && i < alreadyIncluded.Count && alreadyIncluded[i];
             var (allTransparent, newTileCount, subSignatures, metatileSignature) =
-                InspectBlock(sourceRgba32, sourceWidth, subRects, skipDuplicateCells, seenSignatures, signatureSettings);
+                InspectBlock(sourceRgba32, sourceWidth, subRects, skipDuplicateCells, seenSignatures, signatureSettings, cache);
 
             if (allTransparent)
             {
@@ -133,16 +136,17 @@ public static class AtlasCapacityPlanner
     /// The actual tile/metatile cost of exactly the currently-included units (in raster order, respecting
     /// within-atlas dedup exactly like <see cref="PlanMetatileBlockSlice"/> and the real importer do) —
     /// used to hard-block a manual click from turning a unit ON when doing so would exceed either cap
-    /// (see <c>AtlasSlicerViewModel.ToggleUnit</c>). Always recomputed from scratch against the CANDIDATE
+    /// (see <c>AtlasSlicerViewModel.PaintUnits</c>). Always recomputed from scratch against the CANDIDATE
     /// set rather than tracked incrementally, since a single toggle can change how much an unrelated
     /// later unit's duplicates cost.
     /// </summary>
     public static (int TilesUsed, int MetatilesUsed) ComputeMetatileBlockUsage(
         byte[] sourceRgba32, int sourceWidth, IReadOnlyList<PixelRect> blockRects, int gridSize,
-        bool skipDuplicateCells, IReadOnlyList<bool> includedUnits, CellSignatureSettings signatureSettings = default)
+        bool skipDuplicateCells, IReadOnlyList<bool> includedUnits, CellSignatureSettings signatureSettings = default, AtlasSliceCache? cache = null)
     {
-        var seenSignatures = new HashSet<string>();
-        var seenMetatileSignatures = new HashSet<string>();
+        cache ??= new AtlasSliceCache();
+        var seenSignatures = new HashSet<string>(skipDuplicateCells ? cache.ExistingTiles : []);
+        var seenMetatileSignatures = new HashSet<string>(skipDuplicateCells ? cache.ExistingMetatiles : []);
         var tilesUsed = 0;
         var metatilesUsed = 0;
 
@@ -152,7 +156,7 @@ public static class AtlasCapacityPlanner
 
             var subRects = AtlasSliceParameters.ComputeSubCellRects(blockRects[i], gridSize);
             var (allTransparent, newTileCount, subSignatures, metatileSignature) =
-                InspectBlock(sourceRgba32, sourceWidth, subRects, skipDuplicateCells, seenSignatures, signatureSettings);
+                InspectBlock(sourceRgba32, sourceWidth, subRects, skipDuplicateCells, seenSignatures, signatureSettings, cache);
             if (allTransparent) continue;
 
             var isDuplicateMetatile = metatileSignature is not null && seenMetatileSignatures.Contains(metatileSignature);
@@ -171,21 +175,18 @@ public static class AtlasCapacityPlanner
     /// <summary>Plain-slicing counterpart of <see cref="ComputeMetatileBlockUsage"/> — how many tiles exactly the currently-included cells would cost.</summary>
     public static int ComputePlainSliceUsage(
         byte[] sourceRgba32, int sourceWidth, int sourceHeight, IReadOnlyList<PixelRect> cellRects,
-        bool skipDuplicateCells, IReadOnlyList<bool> includedUnits, CellSignatureSettings signatureSettings = default)
+        bool skipDuplicateCells, IReadOnlyList<bool> includedUnits, CellSignatureSettings signatureSettings = default, AtlasSliceCache? cache = null)
     {
-        var seenSignatures = new HashSet<string>();
+        cache ??= new AtlasSliceCache();
+        var seenSignatures = new HashSet<string>(skipDuplicateCells ? cache.ExistingTiles : []);
         var used = 0;
 
         for (var i = 0; i < cellRects.Count; i++)
         {
             if (i >= includedUnits.Count || !includedUnits[i]) continue;
 
-            var cellRgba = PixelRectExtractor.ExtractPadded(sourceRgba32, sourceWidth, sourceHeight, cellRects[i]);
-            var isFree = IsFullyTransparent(cellRgba);
-            if (!isFree && skipDuplicateCells)
-            {
-                isFree = !seenSignatures.Add(CellSignature.Of(cellRgba, cellRects[i].Width, cellRects[i].Height, signatureSettings));
-            }
+            var key = cache.KeyOf(sourceRgba32, sourceWidth, sourceHeight, cellRects[i], signatureSettings);
+            var isFree = key is null || (skipDuplicateCells && !seenSignatures.Add(key));
             if (!isFree) used++;
         }
 
@@ -195,8 +196,9 @@ public static class AtlasCapacityPlanner
     /// <summary>Reads one block's sub-tiles (WITHOUT committing anything to <paramref name="seenSignatures"/> — the caller decides whether this block ends up included before doing that): whether every sub-tile is transparent, how many are genuinely new (not transparent, not already in <paramref name="seenSignatures"/>), each sub-tile's signature (null for a transparent one, or when duplicate-skipping is off) for the caller to commit afterward, and a whole-block MetatileSignature (null when duplicate-skipping is off) built from those same per-cell signatures — a transparent cell always contributes the same placeholder token since it resolves to the one shared reserved-blank tile at import time, matching MainViewModel.ImportSlicedAsMetatilesAsync's own whole-block dedup key.</summary>
     private static (bool AllTransparent, int NewTileCount, string?[] SubSignatures, string? MetatileSignature) InspectBlock(
         byte[] sourceRgba32, int sourceWidth, IReadOnlyList<PixelRect> subRects, bool skipDuplicateCells, HashSet<string> seenSignatures,
-        CellSignatureSettings signatureSettings)
+        CellSignatureSettings signatureSettings, AtlasSliceCache cache)
     {
+        var sourceHeight = sourceRgba32.Length / 4 / sourceWidth;
         var subSignatures = new string?[subRects.Count];
         var inThisBlock = new HashSet<string>(); // a tile repeated inside the block is one tile too, as on import
         var newTileCount = 0;
@@ -204,30 +206,20 @@ public static class AtlasCapacityPlanner
 
         for (var s = 0; s < subRects.Count; s++)
         {
-            var subRgba = PixelRectExtractor.Extract(sourceRgba32, sourceWidth, subRects[s]);
-            if (IsFullyTransparent(subRgba)) continue; // never costs a slot, never needs a signature
+            var key = cache.KeyOf(sourceRgba32, sourceWidth, sourceHeight, subRects[s], signatureSettings);
+            if (key is null) continue; // never costs a slot, never needs a signature
 
             allTransparent = false;
-            var signature = skipDuplicateCells ? CellSignature.Of(subRgba, subRects[s].Width, subRects[s].Height, signatureSettings) : null;
+            var signature = skipDuplicateCells ? key : null;
             subSignatures[s] = signature;
             var isDuplicate = signature is not null && (seenSignatures.Contains(signature) || !inThisBlock.Add(signature));
             if (!isDuplicate) newTileCount++;
         }
 
         var metatileSignature = skipDuplicateCells
-            ? string.Join('|', subSignatures.Select(s => s ?? "BLANK"))
+            ? AtlasSliceCache.MetatileKey(subSignatures)
             : null;
 
         return (allTransparent, newTileCount, subSignatures, metatileSignature);
-    }
-
-    /// <summary>Same alpha&lt;128 threshold as <c>TransparentTileDetector</c>/<c>AssetImporter</c> use for "this pixel is transparent."</summary>
-    private static bool IsFullyTransparent(byte[] cellRgba)
-    {
-        for (var i = 3; i < cellRgba.Length; i += 4)
-        {
-            if (cellRgba[i] >= 128) return false;
-        }
-        return true;
     }
 }

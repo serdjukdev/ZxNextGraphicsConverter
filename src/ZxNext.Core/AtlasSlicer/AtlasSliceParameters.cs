@@ -33,6 +33,29 @@ public class AtlasSliceParameters
         return rects;
     }
 
+    /// <summary>In: a point in source pixels. Out: index into <see cref="ComputeCellRects"/> of the cell holding it, or -1 (outside the grid, or in the spacing).</summary>
+    public int IndexOfCellAt(double x, double y, int sourceWidth, int sourceHeight)
+    {
+        var column = AxisIndex(x, OffsetLeft, CellWidth, sourceWidth);
+        var row = AxisIndex(y, OffsetTop, CellHeight, sourceHeight);
+        return column < 0 || row < 0 ? -1 : row * AxisCount(OffsetLeft, CellWidth, sourceWidth) + column;
+    }
+
+    private int AxisIndex(double position, int offset, int cell, int size)
+    {
+        var pitch = cell + Spacing;
+        if (pitch <= 0 || position < offset) return -1;
+        var index = (int)((position - offset) / pitch);
+        return index < AxisCount(offset, cell, size) && position - offset - index * pitch < cell ? index : -1;
+    }
+
+    /// <summary>Cells along one axis, same rule as the loops in <see cref="ComputeCellRects"/>.</summary>
+    private int AxisCount(int offset, int cell, int size)
+    {
+        var lastStart = PadIncompleteEdgeCells ? size - 1 : size - cell;
+        return lastStart < offset ? 0 : (lastStart - offset) / (cell + Spacing) + 1;
+    }
+
     /// <summary>
     /// Splits one big metatile-block cell (e.g. 16x16 for GridSize=2) into its gridSize*gridSize 8x8
     /// sub-tile rectangles, in raster order (row*gridSize+col) — the same order

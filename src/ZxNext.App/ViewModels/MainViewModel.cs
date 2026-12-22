@@ -286,7 +286,8 @@ public partial class MainViewModel : ObservableObject
 
         await RunBusyAsync($"Slicing {source.Model.FileName}...", async progress =>
         {
-            var seenCellContent = new HashSet<string>();
+            // Tiles the folder already has count as seen.
+            var seenCellContent = new HashSet<string>(skipDuplicateCells ? ExistingTileIndex.Build(_project, category, folderPath, null).Tiles.Keys : []);
             var imported = new List<GraphicsAsset>();
             var failed = 0;
             var duplicatesSkipped = 0;
@@ -410,10 +411,9 @@ public partial class MainViewModel : ObservableObject
     /// Slices an atlas into gridSize*gridSize-tile blocks (e.g. 16x16 for gridSize=2) for Tile4Bpp/Tile8Bpp
     /// only — each block is split into its 8x8 tiles (<see cref="AtlasSliceParameters.ComputeSubCellRects"/>),
     /// every tile imported exactly like <see cref="ImportSlicedAsync"/> does, and a <see cref="Metatile"/> is
-    /// auto-built from the resulting tile ids and added to the project's metatile library. Duplicate-tile
-    /// detection is scoped to THIS one slicing pass only (raw-pixel signatures of every sub-tile cut so
-    /// far in this atlas) — deliberately not project-wide, since palettes differ across the project and a
-    /// cross-project pixel match wouldn't mean anything (confirmed with the user). If any sub-tile of a
+    /// auto-built from the resulting tile ids and added to the project's metatile library. Duplicate tiles
+    /// and metatiles are looked for in this slice and among those already in the folder, by final Next
+    /// colours, so a match holds whatever palette the existing tile uses (see <see cref="ExistingTileIndex"/>). If any sub-tile of a
     /// block fails to import (palette overflow etc.), the whole block is skipped — no partially-built
     /// metatile with a missing cell is ever created.
     /// </summary>
@@ -428,8 +428,6 @@ public partial class MainViewModel : ObservableObject
 
         await RunBusyAsync($"Slicing {source.Model.FileName} into metatiles...", async progress =>
         {
-            var seenTileSignatures = new Dictionary<string, Guid>();
-            var seenMetatileSignatures = new Dictionary<string, Guid>();
             var newlyImported = new List<GraphicsAsset>();
             var metatilesCreated = 0;
             var metatilesReused = 0;
@@ -439,6 +437,9 @@ public partial class MainViewModel : ObservableObject
             var blocksExcludedBySelection = 0;
             var reportStep = Math.Max(1, blocks.Count / 100);
             var blankTileId = ReservedBlankAssetService.EnsureBlankTile(_project, category).Id;
+            var existing = skipDuplicateCells ? ExistingTileIndex.Build(_project, category, folderPath, gridSize) : null;
+            var seenTileSignatures = new Dictionary<string, Guid>(existing?.Tiles ?? new Dictionary<string, Guid>());
+            var seenMetatileSignatures = new HashSet<string>(existing?.Metatiles.Keys ?? []);
 
             await Task.Run(() =>
             {
@@ -458,6 +459,7 @@ public partial class MainViewModel : ObservableObject
 
                     var subRects = AtlasSliceParameters.ComputeSubCellRects(block, gridSize);
                     var cells = new List<MetatileCell>(subRects.Count);
+                    var cellKeys = new List<string?>(subRects.Count);
                     var blockOk = true;
 
                     foreach (var subRect in subRects)
@@ -469,6 +471,7 @@ public partial class MainViewModel : ObservableObject
                         {
                             tilesReused++;
                             cells.Add(new MetatileCell { TileAssetId = existingId });
+                            cellKeys.Add(existingId == blankTileId ? null : signature);
                             continue;
                         }
 
@@ -501,6 +504,7 @@ public partial class MainViewModel : ObservableObject
 
                         if (signature is not null) seenTileSignatures[signature] = tileId;
                         cells.Add(new MetatileCell { TileAssetId = tileId });
+                        cellKeys.Add(tileId == blankTileId ? null : signature);
                     }
 
                     if (!blockOk)
@@ -521,14 +525,10 @@ public partial class MainViewModel : ObservableObject
                         continue;
                     }
 
-                    // Whole-block dedup: this block's cells already reference whichever tile assets the
-                    // per-tile dedup above resolved to, so two blocks with the exact same tile composition
-                    // (same TileAssetId/transform in the same cell order) are pixel-identical metatiles.
-                    // Reuse the first one instead of creating another that just eats into the per-Kind cap.
-                    var metatileSignature = skipDuplicateCells
-                        ? string.Join('|', cells.Select(c => $"{c.TileAssetId}:{c.MirrorX}:{c.MirrorY}:{c.Rotate}:{c.PaletteSlotOverride}"))
-                        : null;
-                    if (metatileSignature is not null && seenMetatileSignatures.ContainsKey(metatileSignature))
+                    // Whole-block dedup: a block that looks like a metatile of this slice, or one the project
+                    // already has, reuses it instead of eating into the per-Kind cap.
+                    var metatileSignature = skipDuplicateCells ? AtlasSliceCache.MetatileKey(cellKeys) : null;
+                    if (metatileSignature is not null && seenMetatileSignatures.Contains(metatileSignature))
                     {
                         duplicateMetatilesSkipped++;
                         continue;
@@ -539,7 +539,7 @@ public partial class MainViewModel : ObservableObject
                     if (metatileResult.Success)
                     {
                         metatilesCreated++;
-                        if (metatileSignature is not null) seenMetatileSignatures[metatileSignature] = metatileResult.Metatile!.Id;
+                        if (metatileSignature is not null) seenMetatileSignatures.Add(metatileSignature);
                     }
                     else blocksFailed++;
                 }
@@ -553,7 +553,7 @@ public partial class MainViewModel : ObservableObject
 
             var message = $"Sliced {source.Model.FileName}: {metatilesCreated} metatile(s) created, {newlyImported.Count} tile(s) imported, {tilesReused} tile(s) reused.";
             if (metatilesReused > 0) message += $" {metatilesReused} fully-blank block(s) reused the existing Blank metatile instead of creating new ones.";
-            if (duplicateMetatilesSkipped > 0) message += $" {duplicateMetatilesSkipped} block(s) were duplicates of an earlier metatile in this slice and reused it instead of creating a new one.";
+            if (duplicateMetatilesSkipped > 0) message += $" {duplicateMetatilesSkipped} block(s) matched a metatile of this slice or of the project and reused it.";
             if (blocksExcludedBySelection > 0) message += $" {blocksExcludedBySelection} block(s) excluded by selection.";
             if (blocksFailed > 0) message += $" {blocksFailed} block(s) skipped (likely palette overflow — reduce colours before slicing).";
             PixelEditor.StatusText = message;

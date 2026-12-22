@@ -10,7 +10,7 @@ using ZxNext.Core.AtlasSlicer;
 
 namespace ZxNext.App.Views;
 
-/// <summary>Pairs metatiles (left) with cells of a source image (right). See <see cref="ReplaceImagesViewModel"/>.</summary>
+/// <summary>Pairs metatiles or sprites (left) with cells of a source image (right). See <see cref="ReplaceImagesViewModel"/>.</summary>
 public partial class ReplaceImagesWindow : Window
 {
     private static readonly double[] ZoomSteps = [0.125, 0.25, 0.5, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
@@ -61,10 +61,10 @@ public partial class ReplaceImagesWindow : Window
         Closed += (_, _) => filterText.RemoveValueChanged(NameFilter, OnFilterChanged);
     }
 
-    private MetatilePairViewModel? _firstPair;
+    private ImagePairViewModel? _firstPair;
 
     /// <summary>In: the metatile to highlight when the window opens.</summary>
-    public void SelectPair(MetatilePairViewModel pair) => _firstPair = pair;
+    public void SelectPair(ImagePairViewModel pair) => _firstPair = pair;
 
     // ---- the list
 
@@ -77,14 +77,14 @@ public partial class ReplaceImagesWindow : Window
     });
 
     /// <summary>Metatiles shown in the list now, in its order.</summary>
-    private List<MetatilePairViewModel> VisiblePairs()
+    private List<ImagePairViewModel> VisiblePairs()
     {
         var text = NameFilter.Text.Trim();
-        return PairList.Items.Cast<MetatilePairViewModel>().Where(p => text.Length == 0 || ListFilter.Matches(p, text)).ToList();
+        return PairList.Items.Cast<ImagePairViewModel>().Where(p => text.Length == 0 || ListFilter.Matches(p, text)).ToList();
     }
 
     /// <summary>Highlights the next metatile without a new picture, after the given one, then from the top. None left: nothing highlighted.</summary>
-    private void SelectNextFree(MetatilePairViewModel? after)
+    private void SelectNextFree(ImagePairViewModel? after)
     {
         var visible = VisiblePairs();
         var start = after is null ? 0 : visible.IndexOf(after) + 1;
@@ -94,9 +94,9 @@ public partial class ReplaceImagesWindow : Window
         if (next is not null) PairList.ScrollIntoView(next);
     }
 
-    private List<MetatilePairViewModel> SelectedPairs()
+    private List<ImagePairViewModel> SelectedPairs()
     {
-        var selected = PairList.SelectedItems.Cast<MetatilePairViewModel>().ToHashSet();
+        var selected = PairList.SelectedItems.Cast<ImagePairViewModel>().ToHashSet();
         return Vm.Pairs.Where(selected.Contains).ToList();
     }
 
@@ -133,7 +133,7 @@ public partial class ReplaceImagesWindow : Window
         var targets = SelectedPairs();
         if (targets.Count == 0)
         {
-            Vm.HoverText = "Nothing is highlighted: pick a metatile in the list first.";
+            Vm.HoverText = $"Nothing is highlighted: pick a {Vm.ItemWord} in the list first.";
             return;
         }
         Vm.Assign(targets.Select(t => (t, (PixelRect?)cell)).ToList());
@@ -264,7 +264,7 @@ public partial class ReplaceImagesWindow : Window
     }
 
     /// <summary>Places on the shown sheet these metatiles take their pictures from.</summary>
-    private List<PixelRect> SpotsOf(IEnumerable<MetatilePairViewModel> pairs) => pairs
+    private List<PixelRect> SpotsOf(IEnumerable<ImagePairViewModel> pairs) => pairs
         .Select(p => p.Spot)
         .Where(s => s is not null && s.Source == Vm.SelectedSource)
         .Select(s => new PixelRect(s!.X, s.Y, Vm.CellSize, Vm.CellSize))
@@ -390,7 +390,7 @@ public partial class ReplaceImagesWindow : Window
             return;
         }
 
-        var text = $"{Vm.PlanText}\n\nMetatiles keep their names and indices, so maps stay as they are. Tile indices can change.\n\nThis cannot be undone. Replace?";
+        var text = $"{Vm.PlanText}\n\n{Vm.ConfirmText}\n\nThis cannot be undone. Replace?";
         if (MessageBox.Show(this, text, "Replace images", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) DialogResult = true;
     }
 

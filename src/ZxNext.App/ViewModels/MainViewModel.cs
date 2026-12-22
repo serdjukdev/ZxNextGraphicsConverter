@@ -842,6 +842,25 @@ public partial class MainViewModel : ObservableObject
         return null;
     }
 
+    /// <summary>Gives many sprites new pictures at once, see <see cref="SpriteBatchReplacer"/>. Out: null, or why nothing was changed.</summary>
+    public string? ReplaceSpriteImages(IReadOnlyList<SpritePicture> pictures, int maxColors)
+    {
+        var result = SpriteBatchReplacer.Apply(_project, pictures, maxColors);
+        if (result.Error is { } error)
+        {
+            PixelEditor.StatusText = $"Replacing images failed, nothing was changed: {error}";
+            return error;
+        }
+
+        foreach (var asset in result.Replaced) Tree.ReplaceAssetNode(asset.Id, asset, _project);
+        Tree.ClearMultiSelection();
+        _undoStack.Clear();
+        OnSelectionChanged();
+        HasUnsavedChanges = true;
+        PixelEditor.StatusText = $"Replaced the picture of {result.Replaced.Count} sprite(s).";
+        return null;
+    }
+
     /// <summary>
     /// Rebuilds an entire category's palette from scratch — the palette BANK for a 4bpp category
     /// (<see cref="AssetCategoryExtensions.UsesPaletteBank"/>), or the ONE shared flat palette for a
@@ -860,7 +879,7 @@ public partial class MainViewModel : ObservableObject
 
         PixelEditor.StatusText = failed.Count == 0
             ? $"Re-quantized {succeeded} tile(s) in {category} to ≤{maxColorsPerTile} colours each."
-            : $"Re-quantized {succeeded} tile(s); {failed.Count} still didn't fit and were REMOVED — re-import from Source Images: {string.Join(", ", failed)}.";
+            : $"Re-quantizing {category} failed, nothing was changed: {failed.Count} didn't fit.";
     }
 
     /// <summary>
@@ -877,14 +896,10 @@ public partial class MainViewModel : ObservableObject
     /// (still used by <see cref="ReQuantizeAssetsAsync"/> for independent-per-folder-palette categories,
     /// i.e. Layer2), which the user found adds a stray extra colour when repeated against a palette now
     /// shared across several folders. Not undoable (the undo stack is cleared) — a bulk structural change
-    /// like this can't be safely snapshotted with the current single-level undo model. Any tile that still
-    /// doesn't fit, or that lost its source image, is removed from the project rather than left with a
-    /// now-invalid palette reference — the caller is told which ones via the returned failed-name list.
-    /// Every removed/replaced tile's <see cref="MetatileCell.TileAssetId"/> references are kept valid
-    /// (remapped to the replacement, or to the category's reserved blank if there's no replacement) — see
-    /// <see cref="ProjectState.RemapAssetReferences"/>. The category's own reserved blank tile is
-    /// never fed through re-quantization itself (no source image, would always hit the "no source"
-    /// removal branch) — instead it's explicitly recreated fresh up front, and every metatile cell that
+    /// like this can't be safely snapshotted with the current single-level undo model. All or nothing: if
+    /// anything doesn't fit, the category is put back as it was (<see cref="CategorySnapshot"/>), the user is
+    /// told, and the names are returned. An asset that lost its source image is rebuilt from its own pixels. The category's own reserved blank tile is
+    /// never fed through re-quantization itself (it has no source image) — instead it's explicitly recreated fresh up front, and every metatile cell that
     /// referenced the old one is remapped to the new one. Each asset keeps its own original
     /// <see cref="GraphicsAsset.FolderPath"/>/<see cref="GraphicsAsset.IsLocked"/>/<see cref="GraphicsAsset.IsPriority"/>
     /// when re-imported, so a shared-palette category's sub-folder structure and per-tile flags survive
@@ -899,22 +914,24 @@ public partial class MainViewModel : ObservableObject
         await RunBusyAsync(busyMessage, async progress =>
         {
             _undoStack.Clear();
+            var snapshot = CategorySnapshot.Take(_project, category);
 
             var hasReservedBlank = category is AssetCategory.Tile4Bpp or AssetCategory.Tile8Bpp;
             var assetsInCategory = _project.Assets.Where(a => a.Category == category && !a.IsReservedBlank).OrderBy(a => a.SortIndex).ToList();
             var oldBlank = hasReservedBlank ? _project.Assets.FirstOrDefault(a => a.Category == category && a.IsReservedBlank) : null;
+            var ownPixels = assetsInCategory
+                .Where(a => _project.SourceImages.All(s => s.Id != a.SourceImageId))
+                .ToDictionary(a => a.Id, a => TileDeduplicator.PixelsOf(_project, a));
             if (category.UsesPaletteBank()) _project.BankFor(category).Clear();
             else _project.ClearFlatPalette(category);
+            foreach (var asset in assetsInCategory) _project.Assets.Remove(asset);
             if (oldBlank is not null) _project.Assets.Remove(oldBlank);
 
-            // Recreate the reserved blank first, in the now-empty palette, so every tile that can't be
-            // carried forward (overflow or missing source) has somewhere safe to redirect its
-            // metatile cells to instead of going dangling. Sprite4Bpp/Sprite8Bpp have no reserved-blank
+            // Recreate the reserved blank first, in the now-empty palette. Sprite4Bpp/Sprite8Bpp have no reserved-blank
             // concept at all, so this is skipped entirely for them.
             var newBlank = hasReservedBlank ? ReservedBlankAssetService.EnsureBlankTile(_project, category) : null;
 
             var replaced = new List<(Guid OldId, GraphicsAsset New)>();
-            var removedIds = new List<Guid>();
 
             if (oldBlank is not null && newBlank is not null)
             {
@@ -922,51 +939,66 @@ public partial class MainViewModel : ObservableObject
                 replaced.Add((oldBlank.Id, newBlank));
             }
 
-            await Task.Run(() =>
+            try
             {
-                for (var i = 0; i < assetsInCategory.Count; i++)
+                await Task.Run(() =>
                 {
-                    var asset = assetsInCategory[i];
-                    progress.Report(new BusyProgress($"Re-quantizing {category}: {asset.Name} ({i + 1}/{assetsInCategory.Count})...", i + 1, assetsInCategory.Count));
-
-                    if (asset.SourceImageId is not { } sourceId ||
-                        _project.SourceImages.FirstOrDefault(s => s.Id == sourceId) is not { } source)
+                    for (var i = 0; i < assetsInCategory.Count; i++)
                     {
-                        _project.Assets.Remove(asset);
-                        if (newBlank is not null) _project.RemapAssetReferences(asset.Id, newBlank.Id);
-                        removedIds.Add(asset.Id);
-                        failed.Add(asset.Name);
-                        continue;
-                    }
+                        var asset = assetsInCategory[i];
+                        progress.Report(new BusyProgress($"Re-quantizing {category}: {asset.Name} ({i + 1}/{assetsInCategory.Count})...", i + 1, assetsInCategory.Count));
 
-                    var decoded = _decoder.Decode(source.FilePath);
-                    var rect = new PixelRect(asset.SourceOffsetX, asset.SourceOffsetY, asset.Width, asset.Height);
-                    var cellRgba = TileTurn.Apply(PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, rect), 4, asset.SourceTurn);
-                    var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
+                        // No source image left: the pixels it has now, already converted.
+                        var source = _project.SourceImages.FirstOrDefault(s => s.Id == asset.SourceImageId);
+                        var cellSource = new SourceImage { Id = asset.SourceImageId ?? Guid.NewGuid(), FileName = asset.Name, FilePath = source?.FilePath ?? "", Width = asset.Width, Height = asset.Height };
+                        byte[] cellRgba;
+                        var stretch = default(LevelStretch);
+                        if (source is null)
+                        {
+                            cellRgba = ownPixels[asset.Id];
+                        }
+                        else
+                        {
+                            var decoded = _decoder.Decode(source.FilePath);
+                            var rect = new PixelRect(asset.SourceOffsetX, asset.SourceOffsetY, asset.Width, asset.Height);
+                            cellRgba = TileTurn.Apply(PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, rect), 4, asset.SourceTurn);
+                            stretch = LevelStretch.Measure(decoded.Rgba32, stretchModeFor(asset));
+                        }
 
-                    var result = AssetImporter.Import(_project, cellSource, cellRgba, category, asset.FolderPath, ditherModeFor(asset), maxColorsPerTile, asset.SourceOffsetX, asset.SourceOffsetY,
-                        replacingAssetId: asset.Id, priority: asset.IsPriority, stretch: LevelStretch.Measure(decoded.Rgba32, stretchModeFor(asset)), keepFolderInOnePalette: false);
-                    _project.Assets.Remove(asset);
+                        ImportResult Import() => AssetImporter.Import(_project, cellSource, cellRgba, category, asset.FolderPath, source is null ? DitherMode.None : ditherModeFor(asset), maxColorsPerTile,
+                            asset.SourceOffsetX, asset.SourceOffsetY, replacingAssetId: asset.Id, priority: asset.IsPriority, stretch: stretch, keepFolderInOnePalette: false);
+                        var result = Import();
+                        if (result.Reason == ImportFailureReason.PaletteOverflow && PaletteBankOptimizer.Optimize(_project, category).Success) result = Import();
 
-                    if (result.Success)
-                    {
-                        result.Asset!.Name = asset.Name;
-                        result.Asset.SortIndex = asset.SortIndex; // full category rebuild replaces every asset; keep original relative order
-                        result.Asset.IsLocked = asset.IsLocked;
-                        result.Asset.IsMapRepresentative = asset.IsMapRepresentative;
-                        result.Asset.SourceTurn = asset.SourceTurn;
-                        _project.RemapAssetReferences(asset.Id, result.Asset.Id);
-                        replaced.Add((asset.Id, result.Asset));
-                        succeeded++;
+                        if (result.Success)
+                        {
+                            result.Asset!.Name = asset.Name;
+                            result.Asset.SortIndex = asset.SortIndex; // full category rebuild replaces every asset; keep original relative order
+                            result.Asset.IsLocked = asset.IsLocked;
+                            result.Asset.IsMapRepresentative = asset.IsMapRepresentative;
+                            result.Asset.SourceTurn = asset.SourceTurn;
+                            replaced.Add((asset.Id, result.Asset));
+                            succeeded++;
+                        }
+                        else
+                        {
+                            failed.Add(asset.Name);
+                        }
                     }
-                    else
-                    {
-                        if (newBlank is not null) _project.RemapAssetReferences(asset.Id, newBlank.Id);
-                        removedIds.Add(asset.Id);
-                        failed.Add(asset.Name);
-                    }
-                }
-            });
+                });
+            }
+            catch
+            {
+                snapshot.Restore();
+                throw;
+            }
+
+            if (failed.Count > 0)
+            {
+                snapshot.Restore();
+                OnSelectionChanged();
+                return;
+            }
 
             // Every tile has a valid palette again: put each animation folder back into one.
             if (category == AssetCategory.Tile4Bpp && TileBankPalette.AlignAll(_project) is { Count: > 0 } paletteErrors)
@@ -975,10 +1007,16 @@ public partial class MainViewModel : ObservableObject
             }
 
             foreach (var (oldId, newAsset) in replaced) Tree.ReplaceAssetNode(oldId, newAsset, _project);
-            foreach (var id in removedIds) Tree.RemoveAssetNode(id, _project);
 
             HasUnsavedChanges = true;
         });
+
+        if (failed.Count > 0)
+        {
+            ScrollableMessageWindow.Show(
+                $"Nothing was changed: the palettes have no room for {failed.Count} image(s). Use fewer colours, or no dithering, and try again.\n\n{string.Join("\n", failed)}",
+                "Re-quantize", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
 
         return (succeeded, failed);
     }
@@ -1148,7 +1186,7 @@ public partial class MainViewModel : ObservableObject
 
             PixelEditor.StatusText = failed.Count == 0
                 ? $"Re-quantized {succeeded} tile(s)/sprite(s) in this folder (dither: {newDitherMode}, stretch: {newStretchMode})."
-                : $"Re-quantized {succeeded}; {failed.Count} lost their source image and were REMOVED: {string.Join(", ", failed)}.";
+                : $"Re-quantizing this folder failed, nothing was changed: {failed.Count} didn't fit.";
             return [];
         }
 

@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         ProjectTreeViewControl.SaveAtlasRequested += _viewModel.SaveAtlasPng;
         ProjectTreeViewControl.AnimationTargetRequested += OnAnimationTargetRequested;
         ProjectTreeViewControl.ReplaceImageRequested += OnReplaceImageRequested;
+        ProjectTreeViewControl.ReplaceSpriteImagesRequested += OnReplaceSpriteImagesRequested;
         ProjectTreeViewControl.SetLockOnFolderRequested += _viewModel.SetLockOnFolder;
         ProjectTreeViewControl.SetAssetLockRequested += _viewModel.SetAssetLock;
         ProjectTreeViewControl.SetLockOnSelectionRequested += _viewModel.SetLockOnSelectedAssets;
@@ -348,6 +349,21 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>"Replace images of several..." on sprites. In: the sprites to offer, the one to start on.</summary>
+    private void OnReplaceSpriteImagesRequested(List<Guid> assetIds, Guid? firstId)
+    {
+        var sprites = _viewModel.Project.Assets.Where(a => a.Category.IsSprite() && assetIds.Contains(a.Id)).OrderBy(a => a.SortIndex).ToList();
+        if (sprites.Count == 0 || sprites.Any(s => s.Category != sprites[0].Category)) return;
+
+        var vm = new ReplaceImagesViewModel(_viewModel.Project, _viewModel.SourceImages, sprites, id => _viewModel.DecodeProjectSource(id)?.Decoded);
+        var window = new ReplaceImagesWindow { DataContext = vm, Owner = this };
+        if (vm.Pairs.FirstOrDefault(p => p.Sprite?.Id == firstId) is { } pair) window.SelectPair(pair);
+        if (window.ShowDialog() != true) return;
+
+        var error = _viewModel.ReplaceSpriteImages(vm.BuildSpritePictures(), vm.Settings.MaxColors);
+        if (error is not null) MessageBox.Show(this, error, "Replace images", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
     /// <summary>
     /// Says which tiles a Tile4Bpp sub-folder's animation frames overwrite at runtime, or clears that
     /// setting: the whole configuration of a tilemap tile animation, see ZxNext.Core.Model.TileAnimation.
@@ -580,45 +596,39 @@ public partial class MainWindow : Window
         if (_viewModel.Project.ExportAllMetatiles != wasExportAllMetatiles) _viewModel.HasUnsavedChanges = true;
         var nowSubfolderAssetsInEditor = AppSettingsStore.Load().SubfolderAssetsInEditor ?? false;
         if (wasSubfolderAssetsInEditor && !nowSubfolderAssetsInEditor)
-            DropSubfolderEditorPlacements(_viewModel.Project);
+            DropSubfolderTileCells(_viewModel.Project);
     }
 
-    private void DropSubfolderEditorPlacements(ProjectState project)
+    /// <summary>
+    /// The sub-folder setting was turned off: metatile cells showing a Tile8Bpp sub-folder tile become blank,
+    /// after asking. On No the setting goes back on. Sprites on maps stay: sub-folder sprites always export.
+    /// </summary>
+    private void DropSubfolderTileCells(ProjectState project)
     {
-        var assetsById = project.Assets.ToDictionary(a => a.Id);
-        var droppedSprites = 0;
-        foreach (var map in project.Maps)
+        var rootPath = AssetCategory.Tile8Bpp.ToFolderPath();
+        if (project.Assets.FirstOrDefault(a => a.Category == AssetCategory.Tile8Bpp && a.IsReservedBlank) is not { } blank) return;
+
+        var subfolderTiles = project.Assets.Where(a => a.Category == AssetCategory.Tile8Bpp && a.FolderPath != rootPath).Select(a => a.Id).ToHashSet();
+        var affected = project.Metatiles
+            .Where(m => m.Kind == MetatileKind.EightBpp && m.Cells.Any(c => subfolderTiles.Contains(c.TileAssetId)))
+            .ToList();
+        if (affected.Count == 0) return;
+
+        var cells = affected.SelectMany(m => m.Cells).Where(c => subfolderTiles.Contains(c.TileAssetId)).ToList();
+        var answer = ScrollableMessageWindow.Show(
+            $"\"Allow sub-folder assets in map/metatile editor\" is off now, but {cells.Count} cell(s) of {affected.Count} metatile(s) show tiles from sub-folders: " +
+            $"{string.Join(", ", affected.Select(m => m.Name))}.\n\nMake those cells blank? This cannot be undone. No turns the setting back on and changes nothing.",
+            "Sub-folder tiles in metatiles", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes)
         {
-            droppedSprites += map.SpriteLayer.RemoveAll(p =>
-                assetsById.TryGetValue(p.SpriteAssetId, out var a) && a.FolderPath != a.Category.ToFolderPath());
+            var settings = AppSettingsStore.Load();
+            settings.SubfolderAssetsInEditor = true;
+            AppSettingsStore.Save(settings);
+            return;
         }
 
-        var tile8BppRootPath = AssetCategory.Tile8Bpp.ToFolderPath();
-        var blankTile8Bpp = project.Assets.FirstOrDefault(a => a.Category == AssetCategory.Tile8Bpp && a.IsReservedBlank);
-        var droppedCells = 0;
-        if (blankTile8Bpp is not null)
-        {
-            foreach (var metatile in project.Metatiles.Where(m => m.Kind == MetatileKind.EightBpp))
-            {
-                foreach (var cell in metatile.Cells)
-                {
-                    if (assetsById.TryGetValue(cell.TileAssetId, out var tile) && tile.FolderPath != tile8BppRootPath)
-                    {
-                        cell.TileAssetId = blankTile8Bpp.Id;
-                        droppedCells++;
-                    }
-                }
-            }
-        }
-
-        if (droppedSprites == 0 && droppedCells == 0) return;
+        foreach (var cell in cells) cell.TileAssetId = blank.Id;
         _viewModel.HasUnsavedChanges = true;
-        var parts = new List<string>();
-        if (droppedSprites > 0) parts.Add($"{droppedSprites} sprite placement(s)");
-        if (droppedCells > 0) parts.Add($"{droppedCells} metatile cell(s)");
-        MessageBox.Show(
-            $"{string.Join(" and ", parts)} referencing sub-folder assets were removed because \"Allow sub-folder assets in map/metatile editor\" was turned off.",
-            "Sub-folder placements removed", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void MetatileEditor_OnClick(object sender, RoutedEventArgs e)

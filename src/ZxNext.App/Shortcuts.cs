@@ -86,8 +86,8 @@ public static class ShortcutReference
         new("Metatile Editor", "Ctrl+click / Shift+click a metatile (existing metatiles list)", "Multi-select", "Selects several metatiles at once (same as the Project Tree) for bulk delete via 'Delete selected'."),
         new("Metatile Editor", "Right-click a metatile → Rename... / F2", "Rename metatile", "Renames the metatile under the cursor (or, for F2, the one selected) without touching the draft on the right: its name is its ASM export label, so it must stay unique. On a 1x1 project this renames the underlying tile too, since there the metatile is just a wrapper around it. The reserved Blank metatile can't be renamed."),
 
-        new("Replace Images", "Click / drag over cells", "Pair", "A click gives the cell to every selected metatile and moves on to the next free one. A drag hands the cells out row by row, skipping empty ones."),
-        new("Replace Images", "Delete / Ctrl+Z", "Clear / undo pairs", "Delete drops the new pictures of the selected metatiles, Ctrl+Z takes back the last pairing."),
+        new("Replace Images", "Click / drag over cells", "Pair", "A click gives the cell to every selected metatile or sprite and moves on to the next free one. A drag hands the cells out row by row, skipping empty ones."),
+        new("Replace Images", "Delete / Ctrl+Z", "Clear / undo pairs", "Delete drops the new pictures of the selected metatiles or sprites, Ctrl+Z takes back the last pairing."),
         new("Replace Images", "Mouse wheel / middle-drag", "Zoom / pan", "Zooms the new picture around the cursor, up to 32x, or pans it."),
 
         new("Map Editor", "Ctrl+Z", "Undo", "A local undo stack for this window: paint/erase strokes, Fill/Delete Selection, Move/Copy, Link, type assignment, and Resize/Trim each undo as one step."),

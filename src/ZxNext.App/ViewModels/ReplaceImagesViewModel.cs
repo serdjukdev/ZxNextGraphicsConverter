@@ -18,12 +18,28 @@ namespace ZxNext.App.ViewModels;
 /// <summary>Where a new picture is cut from: a source image and the top left corner in its pixels.</summary>
 public sealed record PictureSpot(SourceImageViewModel Source, int X, int Y);
 
-/// <summary>One row of "Replace images...": a metatile, its picture now and the one it will get.</summary>
-public partial class MetatilePairViewModel(Metatile metatile, ProjectState project) : ObservableObject
+/// <summary>One row of "Replace images...": a metatile or a sprite, its picture now and the one it will get.</summary>
+public partial class ImagePairViewModel : ObservableObject
 {
-    public Metatile Metatile { get; } = metatile;
-    public string Name => Metatile.Name;
-    public BitmapSource OldPreview { get; } = TileGridBitmapRenderer.RenderMetatile(metatile, project);
+    /// <summary>Exactly one of the two is set.</summary>
+    public Metatile? Metatile { get; }
+    public GraphicsAsset? Sprite { get; }
+    public string Name { get; }
+    public BitmapSource OldPreview { get; }
+
+    public ImagePairViewModel(Metatile metatile, ProjectState project)
+    {
+        Metatile = metatile;
+        Name = metatile.Name;
+        OldPreview = TileGridBitmapRenderer.RenderMetatile(metatile, project);
+    }
+
+    public ImagePairViewModel(GraphicsAsset sprite, ProjectState project)
+    {
+        Sprite = sprite;
+        Name = sprite.Name;
+        OldPreview = NextBitmapRenderer.Render(sprite, project);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAssigned))]
@@ -38,8 +54,8 @@ public partial class MetatilePairViewModel(Metatile metatile, ProjectState proje
 }
 
 /// <summary>
-/// Backs "Replace images..." of the Metatile Editor: pairs many metatiles with cells of a source image.
-/// Nothing in the project changes here, the owner applies <see cref="BuildPictures"/> after the window closes.
+/// Backs "Replace images...": pairs many metatiles, or many sprites, with cells of a source image. Nothing
+/// in the project changes here, the owner applies <see cref="BuildPictures"/> or <see cref="BuildSpritePictures"/> after the window closes.
 /// </summary>
 public partial class ReplaceImagesViewModel : ObservableObject
 {
@@ -51,12 +67,28 @@ public partial class ReplaceImagesViewModel : ObservableObject
     private readonly StretchMode _stretch;
 
     /// <summary>For Ctrl+Z: the spots each step overwrote.</summary>
-    private readonly Stack<List<(MetatilePairViewModel Pair, PictureSpot? Old)>> _undo = new();
+    private readonly Stack<List<(ImagePairViewModel Pair, PictureSpot? Old)>> _undo = new();
 
     public ObservableCollection<SourceImageViewModel> Sources => _sourcePanel.Images;
-    public IReadOnlyList<MetatilePairViewModel> Pairs { get; }
+    public IReadOnlyList<ImagePairViewModel> Pairs { get; }
 
-    /// <summary>Picture size of one metatile, in pixels.</summary>
+    public bool IsSprites { get; }
+
+    /// <summary>What the list holds, for the window's texts: "metatile" or "sprite".</summary>
+    public string ItemWord => IsSprites ? "sprite" : "metatile";
+
+    public string ListHint => $"Old picture, new picture. The highlighted {ItemWord} gets the next cell you click.";
+    public string ClearHint => $"The selected {ItemWord}s keep their old picture (Delete).";
+    public string MaxColorsLabel => IsSprites ? "Colours per sprite" : "Colours per tile";
+    public string MaxColorsHint => $"A new {(IsSprites ? "sprite" : "8x8 tile")} with more colours is reduced to this many. Lower it when the palettes have no room.";
+    public string SheetHint =>
+        $"Click: one cell. Drag: cells row by row to the next {ItemWord}s, empty ones skipped. Several {ItemWord}s selected: a click gives them all the same cell. " +
+        $"Wheel zooms, middle button drags the picture. Green: already used, yellow: used by the highlighted {ItemWord}.";
+    public string ConfirmText => IsSprites
+        ? "Sprites keep their names and indices, so maps, objects and animations stay as they are."
+        : "Metatiles keep their names and indices, so maps stay as they are. Tile indices can change.";
+
+    /// <summary>Picture size of one metatile or sprite, in pixels.</summary>
     public int CellSize { get; }
 
     public int MaxColorsLimit { get; }
@@ -93,6 +125,20 @@ public partial class ReplaceImagesViewModel : ObservableObject
 
     /// <summary>In: metatiles of one Kind, the source to open on, how to get a source image's pixels.</summary>
     public ReplaceImagesViewModel(ProjectState project, SourceImagesPanelViewModel sourcePanel, IReadOnlyList<Metatile> metatiles, Func<Guid, DecodedImage?> decode)
+        : this(project, sourcePanel, decode, metatiles.Select(m => new ImagePairViewModel(m, project)).ToList(),
+            metatiles[0].GridSize * 8, MetatileImageReplacer.TileCategoryOf(metatiles[0]))
+    {
+    }
+
+    /// <summary>In: sprites of one category, the source to open on, how to get a source image's pixels.</summary>
+    public ReplaceImagesViewModel(ProjectState project, SourceImagesPanelViewModel sourcePanel, IReadOnlyList<GraphicsAsset> sprites, Func<Guid, DecodedImage?> decode)
+        : this(project, sourcePanel, decode, sprites.Select(s => new ImagePairViewModel(s, project)).ToList(),
+            sprites[0].Width, sprites[0].Category)
+    {
+    }
+
+    private ReplaceImagesViewModel(ProjectState project, SourceImagesPanelViewModel sourcePanel, Func<Guid, DecodedImage?> decode,
+        IReadOnlyList<ImagePairViewModel> pairs, int cellSize, AssetCategory category)
     {
         _project = project;
         _sourcePanel = sourcePanel;
@@ -101,9 +147,9 @@ public partial class ReplaceImagesViewModel : ObservableObject
         _dither = settings.DefaultDitherMode ?? DitherMode.None;
         _stretch = settings.DefaultStretchMode ?? StretchMode.Off;
 
-        Pairs = metatiles.Select(m => new MetatilePairViewModel(m, project)).ToList();
-        CellSize = metatiles[0].GridSize * 8;
-        var category = MetatileImageReplacer.TileCategoryOf(metatiles[0]);
+        Pairs = pairs;
+        CellSize = cellSize;
+        IsSprites = category.IsSprite();
         MaxColorsLimit = category.UsesPaletteBank() ? PaletteBank.SlotUsableColors : category.FlatPaletteCapacity() - 1;
         maxColors = MaxColorsLimit;
         selectedSource = sourcePanel.SelectedImage ?? Sources.LastOrDefault();
@@ -125,7 +171,7 @@ public partial class ReplaceImagesViewModel : ObservableObject
     public int CellAt(double x, double y) => SelectedSource is { } s ? Grid.IndexOfCellAt(x, y, s.Width, s.Height) : -1;
 
     /// <summary>Metatiles that take their picture from this cell of the shown sheet.</summary>
-    public IEnumerable<MetatilePairViewModel> PairsAt(PixelRect cell) =>
+    public IEnumerable<ImagePairViewModel> PairsAt(PixelRect cell) =>
         Pairs.Where(p => p.Spot is { } s && s.Source == SelectedSource && s.X == cell.X && s.Y == cell.Y);
 
     public bool IsEmpty(PixelRect cell)
@@ -142,7 +188,7 @@ public partial class ReplaceImagesViewModel : ObservableObject
     }
 
     /// <summary>In: metatiles and the cell each one gets (null = keep its old picture). One Ctrl+Z step.</summary>
-    public void Assign(IReadOnlyList<(MetatilePairViewModel Pair, PixelRect? Cell)> items)
+    public void Assign(IReadOnlyList<(ImagePairViewModel Pair, PixelRect? Cell)> items)
     {
         if (items.Count == 0 || SelectedSource is not { } source) return;
         _undo.Push(items.Select(i => (i.Pair, i.Pair.Spot)).ToList());
@@ -151,7 +197,7 @@ public partial class ReplaceImagesViewModel : ObservableObject
     }
 
     /// <summary>Out: the metatiles the undone step had changed.</summary>
-    public IReadOnlyList<MetatilePairViewModel> Undo()
+    public IReadOnlyList<ImagePairViewModel> Undo()
     {
         if (!_undo.TryPop(out var step)) return [];
         foreach (var (pair, old) in step) pair.Spot = old;
@@ -173,8 +219,19 @@ public partial class ReplaceImagesViewModel : ObservableObject
         var pictures = new List<MetatilePicture>();
         foreach (var pair in Pairs)
         {
-            if (pair.Spot is not { } spot || Decode(spot.Source) is not { } image) continue;
-            pictures.Add(new MetatilePicture(pair.Metatile, spot.Source.Model, image.Rgba32, image.Width, image.Height, spot.X, spot.Y));
+            if (pair is not { Metatile: { } metatile, Spot: { } spot } || Decode(spot.Source) is not { } image) continue;
+            pictures.Add(new MetatilePicture(metatile, spot.Source.Model, image.Rgba32, image.Width, image.Height, spot.X, spot.Y));
+        }
+        return pictures;
+    }
+
+    public List<SpritePicture> BuildSpritePictures()
+    {
+        var pictures = new List<SpritePicture>();
+        foreach (var pair in Pairs)
+        {
+            if (pair is not { Sprite: { } sprite, Spot: { } spot } || Decode(spot.Source) is not { } image) continue;
+            pictures.Add(new SpritePicture(sprite, spot.Source.Model, image.Rgba32, image.Width, image.Height, spot.X, spot.Y));
         }
         return pictures;
     }
@@ -185,12 +242,14 @@ public partial class ReplaceImagesViewModel : ObservableObject
         IsPlanError = false;
         if (!HasPairs)
         {
-            PlanText = "No pairs yet: click a cell of the new picture to give it to the highlighted metatile.";
+            PlanText = "No pairs yet: click a cell of the new picture to give it to the highlighted " + ItemWord + ".";
             return false;
         }
 
-        var plan = MetatileBatchReplacer.Plan(_project, BuildPictures(), Settings);
         var prefix = $"{AssignedCount} of {Pairs.Count} paired.";
+        if (IsSprites) return UpdateSpritePlan(prefix);
+
+        var plan = MetatileBatchReplacer.Plan(_project, BuildPictures(), Settings);
         if (plan.Error is { } error)
         {
             IsPlanError = true;
@@ -205,6 +264,23 @@ public partial class ReplaceImagesViewModel : ObservableObject
         text += ".";
         if (plan.ReducedTiles > 0) text += $" {plan.ReducedTiles} tile(s) are reduced to {Settings.MaxColors} colours.";
         if (plan.CellsLeavingAnimation > 0) text += $" {plan.CellsLeavingAnimation} cell(s) stop being animated.";
+        PlanText = text;
+        return true;
+    }
+
+    private bool UpdateSpritePlan(string prefix)
+    {
+        var plan = SpriteBatchReplacer.Plan(_project, BuildSpritePictures(), Settings.MaxColors);
+        if (plan.Error is { } error)
+        {
+            IsPlanError = true;
+            PlanText = $"{prefix} {error}";
+            return false;
+        }
+
+        var text = $"{prefix} {plan.Replaced.Count} sprite(s) get a new picture.";
+        if (plan.PalettesUsed is { } used) text += $" {used} of {PaletteBank.MaxSlots} palettes used afterwards.";
+        if (plan.ReducedSprites > 0) text += $" {plan.ReducedSprites} sprite(s) are reduced to {Settings.MaxColors} colours.";
         PlanText = text;
         return true;
     }

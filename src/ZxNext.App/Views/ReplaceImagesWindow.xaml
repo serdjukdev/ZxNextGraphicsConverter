@@ -31,14 +31,14 @@
             <ColumnDefinition x:Name="RightPaneColumn" Width="*" MinWidth="520" />
         </Grid.ColumnDefinitions>
 
-        <!-- Left: metatiles, old picture and new picture -->
+        <!-- Left: metatiles or sprites, old picture and new picture -->
         <DockPanel Grid.Column="0" Margin="0,0,6,0">
             <TextBlock DockPanel.Dock="Top" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"
-                       Text="Old picture, new picture. The highlighted metatile gets the next cell you click." />
+                       Text="{Binding ListHint, Mode=OneWay}" />
             <views:FilterBox x:Name="NameFilter" DockPanel.Dock="Top" Margin="0,0,0,4" />
             <WrapPanel DockPanel.Dock="Bottom" Margin="0,2,0,0">
                 <Button Content="Clear selected" Margin="0,4,6,0" Click="ClearSelected_OnClick"
-                        ToolTip="The selected metatiles keep their old picture (Delete)." />
+                        ToolTip="{Binding ClearHint, Mode=OneWay}" />
                 <Button Content="Undo" Margin="0,4,0,0" Click="Undo_OnClick" ToolTip="Take back the last pairing (Ctrl+Z)." />
             </WrapPanel>
             <ListBox x:Name="PairList" ItemsSource="{Binding Pairs}" SelectionMode="Extended"
@@ -112,9 +112,9 @@
                 <TextBox Text="{Binding OffsetTop, UpdateSourceTrigger=PropertyChanged}" />
                 <TextBlock Text="Spacing" />
                 <TextBox Text="{Binding Spacing, UpdateSourceTrigger=PropertyChanged}" />
-                <TextBlock Text="Colours per tile" />
+                <TextBlock Text="{Binding MaxColorsLabel, Mode=OneWay}" />
                 <TextBox Text="{Binding MaxColors, UpdateSourceTrigger=PropertyChanged}"
-                         ToolTip="A new 8x8 tile with more colours is reduced to this many. Lower it when the palettes have no room." />
+                         ToolTip="{Binding MaxColorsHint, Mode=OneWay}" />
                 <TextBlock Text="Zoom" />
                 <TextBlock x:Name="ZoomLabel" FontWeight="Bold" MinWidth="40" />
                 <Button Content="Fit" Click="Fit_OnClick" ToolTip="Show the whole picture again." />
@@ -148,7 +148,7 @@
             <StackPanel Grid.Row="3">
                 <TextBlock Text="{Binding HoverText}" FontSize="11" TextTrimming="CharacterEllipsis" Height="16" Margin="0,3,0,0" />
                 <TextBlock FontSize="11" Foreground="Gray" TextWrapping="Wrap"
-                           Text="Click: one cell. Drag: cells row by row to the next metatiles, empty ones skipped. Several metatiles selected: a click gives them all the same cell. Wheel zooms, middle button drags the picture. Green: already used, yellow: used by the highlighted metatile." />
+                           Text="{Binding SheetHint, Mode=OneWay}" />
             </StackPanel>
         </Grid>
 

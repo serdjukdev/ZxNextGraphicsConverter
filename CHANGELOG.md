@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added: 'Replace images of several...' on the right-click menu of a sprite or a sprite folder in the Project Tree gives many sprites new pictures in one window, for example a whole redrawn animation. Click a 16x16 cell of a source image for one sprite, or drag over several to hand them out in order. Sprites keep their name, index, lock and 'Show in Map Editor' box, so maps, objects and animations stay as they are. If the colours do not fit, nothing is changed.
+
+- Fixed: turning off 'Allow sub-folder assets in map/metatile editor' in Settings removed every sub-folder sprite from all maps. Sprites on maps now stay. If metatiles show Tile8Bpp tiles from sub-folders, the app asks before making those cells blank, and No turns the setting back on.
+
+- Fixed: re-quantizing a whole category, or a sprite or tile folder, deleted the images that did not fit the palettes, and those sprites went missing on maps. Now a message names them and nothing is changed. An image whose source image is gone is rebuilt from its own pixels instead of being deleted, and 4bpp palettes are repacked before giving up.
+
 - Added: 'Copy next to it', 'Rotate clockwise', 'Mirror left-right' and 'Mirror top-bottom' on the right-click menu of the Metatile Editor's list, for one metatile or all selected ones. The copy goes right after the original and maps stay as they are. Rotate and mirror turn the metatile itself, on every map that shows it: copy it first for a turned variant. 4bpp metatiles need no new tiles; for 8bpp a tile with the turned pixels is reused or added, and a re-quantize keeps it turned. Not on a 1x1 project.
 
 - Added: one metatile can be put into a piece of a set several times, so it comes up more often: Ctrl+click waves 9 times and bubbles once, and about one cell of ten gets bubbles. The set window shows each picture once, with its count and chance; a click takes one away.

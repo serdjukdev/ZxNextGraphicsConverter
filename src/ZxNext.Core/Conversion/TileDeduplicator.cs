@@ -99,6 +99,21 @@ public static class TileDeduplicator
         return removed;
     }
 
+    /// <summary>In: any asset. Out: its picture as RGBA, in the colours of its palette.</summary>
+    public static byte[] PixelsOf(ProjectState project, GraphicsAsset asset)
+    {
+        var signature = SignatureOf(project, asset);
+        var rgba = new byte[signature.Length * 4];
+        for (var i = 0; i < signature.Length; i++)
+        {
+            if (signature[i] == TransparentKey) continue;
+            var color = new NextColor((byte)(signature[i] >> 6 & 7), (byte)(signature[i] >> 3 & 7), (byte)(signature[i] & 7));
+            (rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]) = color.ToDisplayRgb24();
+            rgba[i * 4 + 3] = 255;
+        }
+        return rgba;
+    }
+
     /// <summary>The tile's final colours as a string key: one char per pixel, 9-bit Next colour plus priority bit, transparent = 0xFFFF.</summary>
     public static string SignatureOf(ProjectState project, GraphicsAsset asset)
     {

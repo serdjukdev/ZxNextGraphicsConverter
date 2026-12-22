@@ -59,6 +59,9 @@ public partial class ProjectTreeView : UserControl
     /// <summary>Right-click "Replace image..." on one asset leaf: give that tile/sprite/Layer2 image a new picture while it stays the same asset (same name, same export index).</summary>
     public event Action<Guid>? ReplaceImageRequested;
 
+    /// <summary>Right-click "Replace images of several..." on a sprite folder or sprite: the sprites to offer and the one to start on (null = the first).</summary>
+    public event Action<List<Guid>, Guid?>? ReplaceSpriteImagesRequested;
+
     /// <summary>Raised from a folder's right-click "Lock all" / "Unlock all" menu item (bool = lock vs unlock).</summary>
     public event Action<TreeNodeViewModel, bool>? SetLockOnFolderRequested;
 
@@ -695,6 +698,15 @@ public partial class ProjectTreeView : UserControl
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
+
+        // Sprites only: many metatiles are replaced from the Metatile Editor.
+        if (menu.Items[16] is MenuItem replaceImagesItem)
+        {
+            replaceImagesItem.Visibility = node.Category is { } spriteCategory && spriteCategory.IsSprite() ? Visibility.Visible : Visibility.Collapsed;
+            replaceImagesItem.IsEnabled = isBulkTarget
+                ? multiSelected.All(n => n.Category == node.Category)
+                : !node.IsFolder || node.Children.Any(c => !c.IsFolder);
+        }
     }
 
     private void RenameMenuItem_OnClick(object sender, RoutedEventArgs e)
@@ -711,6 +723,18 @@ public partial class ProjectTreeView : UserControl
         {
             ReplaceImageRequested?.Invoke(assetId);
         }
+    }
+
+    /// <summary>Offers the multi-selection the clicked sprite is part of, else every sprite of the folder.</summary>
+    private void ReplaceImagesMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Parent: ContextMenu { PlacementTarget: FrameworkElement { DataContext: TreeNodeViewModel node } } }) return;
+        if (DataContext is not ProjectTreeViewModel vm) return;
+
+        var folder = node.IsFolder ? node : vm.Roots.SelectMany(r => r.Children.Where(c => c.IsFolder).Prepend(r)).FirstOrDefault(f => f.Children.Contains(node));
+        var selected = vm.GetMultiSelectedLeaves();
+        var offered = node.IsMultiSelected && selected.Count > 1 ? selected : folder?.Children.Where(c => !c.IsFolder).ToList() ?? [];
+        ReplaceSpriteImagesRequested?.Invoke(offered.Select(n => n.AssetId).OfType<Guid>().ToList(), node.AssetId);
     }
 
     private void ReQuantizeMenuItem_OnClick(object sender, RoutedEventArgs e)

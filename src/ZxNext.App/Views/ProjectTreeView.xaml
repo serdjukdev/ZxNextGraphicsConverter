@@ -278,7 +278,8 @@
                              12 Animation target (Tile4Bpp sub-folder FOLDER only),
                              13 Replace image (single asset leaf only),
                              14 Remove duplicate tiles (Tile4Bpp root, Tile8Bpp folders),
-                             15 Save atlas as PNG (sprite/tile folders). -->
+                             15 Save atlas as PNG (sprite/tile folders),
+                             16 Replace images of several (sprite folders and leaves). -->
                         <Grid.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Rename..." Click="RenameMenuItem_OnClick" />
@@ -308,6 +309,8 @@
                                           ToolTip="Merge tiles that look exactly the same into one; metatiles switch to the kept tile. Locked tiles are left alone" />
                                 <MenuItem Header="Save atlas as PNG..." Click="SaveAtlasMenuItem_OnClick"
                                           ToolTip="Save this folder as one PNG: sprites, or metatiles for a tile folder (tiles on a 1x1 project). Export order, 1:1 pixels, power-of-two size" />
+                                <MenuItem Header="Replace images of several..." Click="ReplaceImagesMenuItem_OnClick"
+                                          ToolTip="Give many sprites new pictures in one window: pair each one with a cell of a source image. Offers the selected sprites, or all of the folder. Maps, objects and animations stay as they are" />
                             </ContextMenu>
                         </Grid.ContextMenu>
                         <StackPanel Grid.Column="0" Orientation="Horizontal">

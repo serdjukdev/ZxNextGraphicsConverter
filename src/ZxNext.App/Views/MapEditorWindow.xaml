@@ -340,7 +340,7 @@
                         ToolTip="Click or drag to paint with the picked metatile, template or object. Ctrl erases. Brush has no selection: use Select or Fill for areas." />
                 <Button Content="Fill (G)" Command="{Binding SelectFillToolCommand}" Tag="{Binding IsFillToolActive}" IsEnabled="{Binding IsGridLayerActive}"
                         Style="{StaticResource ToolButtonStyle}" Margin="0,0,6,0"
-                        ToolTip="Click to fill the connected area of the same tile with the picked metatile; drag to fill a rectangle. While an area is selected, picking another metatile refills it. Ctrl fills with blank." />
+                        ToolTip="Click to fill the connected area of the same tile with the picked metatile; Shift+click to replace that tile on the whole map; drag to fill a rectangle. While an area is selected, picking another metatile refills it. Ctrl fills with blank." />
                 <Button Content="Select (M)" Command="{Binding SelectSelectToolCommand}" Tag="{Binding IsSelectToolActive}"
                         Style="{StaticResource ToolButtonStyle}" Margin="0"
                         ToolTip="Drag to select an area; drag inside the selection to move it (Shift when letting go copies)." />

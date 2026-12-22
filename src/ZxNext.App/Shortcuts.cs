@@ -99,6 +99,7 @@ public static class ShortcutReference
         new("Map Editor", "Select tool: drag", "Select / move", "Drag on empty space to draw a new selection; drag from inside the current selection to move it."),
         new("Map Editor", "Select tool: Shift at release", "Copy selection", "Dragging from inside a selection copies instead of moving when Shift is held as you let go."),
         new("Map Editor", "Fill tool: click / drag", "Fill", "Click fills the connected area of the same metatile with the picked one; drag fills the rectangle you drag out. Picking another metatile refills the selected area."),
+        new("Map Editor", "Fill tool: Shift+click", "Replace everywhere", "Replaces every cell holding the clicked metatile with the picked one, on the active layer of this map, or only inside the selection when you click in one. Ctrl+Shift replaces with blank. One undo step."),
         new("Map Editor", "Right-click (with a selection)", "Drop selection", "Clears the grid or sprite selection without touching the map, so a new area can be selected (even inside the old one) and picking another metatile or template no longer refills the old area. Shift+right-click keeps the selection and opens its batch menu (Sprite layer) or attribute dialog (1x1 Tilemap) instead."),
         new("Map Editor", "Mouse wheel / middle-drag", "Zoom / pan", "Zooms 25%-800% anchored under the cursor, or pans the view.")
     ];

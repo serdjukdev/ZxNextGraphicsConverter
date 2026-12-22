@@ -941,7 +941,7 @@ public partial class MapEditorWindow : Window
         EndDrawing();
     }
 
-    /// <summary>Fill tool release. A drag commits its rectangle as the selection and fills it; a click fills the connected area under the press. Ctrl fills with blank.</summary>
+    /// <summary>Fill tool release. A drag commits its rectangle as the selection and fills it; a click fills the connected area under the press, with Shift every same cell of the layer. Ctrl fills with blank.</summary>
     private void FinishFillGesture(MapEditorViewModel vm)
     {
         if (_fillPressPixel is not { } press) return;
@@ -954,7 +954,7 @@ public partial class MapEditorWindow : Window
         }
         else
         {
-            vm.FloodFillAt((int)press.X, (int)press.Y, erase);
+            vm.FloodFillAt((int)press.X, (int)press.Y, erase, everywhere: Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
         }
         MapCanvasHost.ReleaseMouseCapture();
     }

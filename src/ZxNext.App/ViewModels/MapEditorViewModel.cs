@@ -273,8 +273,8 @@ public partial class MapEditorViewModel : ObservableObject
         get
         {
             if (IsFillToolActive) return HasSelection
-                ? "Fill: picking another metatile refills the selection. Click inside it to fill the connected area there, drag for a new area. Ctrl fills with blank."
-                : "Fill: click to fill the connected area of the same tile, or drag to fill a rectangle. Ctrl fills with blank.";
+                ? "Fill: picking another metatile refills the selection. Click inside it to fill the connected area there, Shift+click to replace that tile everywhere in it, drag for a new area. Ctrl fills with blank."
+                : "Fill: click to fill the connected area of the same tile, or drag to fill a rectangle. Shift+click replaces that tile on the whole map. Ctrl fills with blank.";
             if (IsSelectToolActive) return HasSelection
                 ? "Select: drag inside the selection to move it (hold Shift when letting go to copy), drag elsewhere for a new one."
                 : "Select: drag on the canvas to select an area.";
@@ -1379,8 +1379,9 @@ public partial class MapEditorViewModel : ObservableObject
     /// 4-connected to the clicked one that holds the same metatile (and, on a 1x1 Tilemap, the same
     /// mirror/rotate/palette byte), with the selected metatile and the "Paint with" attributes. With a
     /// selection, only inside it; a click outside it drops the selection first. One undo step.
+    /// <paramref name="everywhere"/> (Shift held): every such cell of the layer, connected or not.
     /// </summary>
-    public void FloodFillAt(int pixelX, int pixelY, bool erase)
+    public void FloodFillAt(int pixelX, int pixelY, bool erase, bool everywhere = false)
     {
         if (SelectedMap is null || !IsGridLayerActive || pixelX < 0 || pixelY < 0) return;
         var map = SelectedMap.Map;
@@ -1423,12 +1424,18 @@ public partial class MapEditorViewModel : ObservableObject
         var pending = new Stack<int>();
         pending.Push(startIndex);
         visited[startIndex] = true;
+        if (everywhere)
+        {
+            for (var i = 0; i < visited.Length; i++) TryQueue(i % map.Width, i / map.Width);
+        }
+        var filled = 0;
         int minCol = startCol, maxCol = startCol, minRow = startRow, maxRow = startRow;
 
         BeginStroke();
         while (pending.Count > 0)
         {
             var index = pending.Pop();
+            filled++;
             var col = index % map.Width;
             var row = index / map.Width;
             if (!random)
@@ -1452,6 +1459,11 @@ public partial class MapEditorViewModel : ObservableObject
         RenderPreviewRegion(new Int32Rect(minCol * cellPixelSize, minRow * cellPixelSize,
             (maxCol - minCol + 1) * cellPixelSize, (maxRow - minRow + 1) * cellPixelSize));
         EndStroke();
+        if (everywhere)
+        {
+            StatusText = $"Replaced {filled} cell(s) {(GridSelection is null ? "on this layer of the map" : "inside the selection")}.";
+            IsStatusError = false;
+        }
 
         void TryQueue(int col, int row)
         {

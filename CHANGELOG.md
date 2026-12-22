@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: Shift+click with the Map Editor's Fill tool replaces the clicked metatile with the picked one everywhere on the active layer of the map, or only inside the selection when you click in one. Ctrl+Shift+click replaces it with blank. One undo step, and the status line says how many cells changed.
+
 - Added: in the Atlas Slicer the mouse wheel zooms the picture around the cursor (up to 32x), the middle button drags it, 'Fit' shows it whole again, and the window can be resized.
 
 - Added: holding the left button and dragging in the Atlas Slicer selects or deselects many cells at once. The first cell flips and every cell passed over gets the same state; cells that would go over a limit are left out and counted in the status line.

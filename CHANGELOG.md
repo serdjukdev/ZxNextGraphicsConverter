@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: 'Sets' next to 'Metatiles' and 'Templates' in the Map Editor: walls, pipes and roads that join by themselves. A set says which metatile is a side, an outer corner, an inner corner and so on (47 pieces); draw with Brush or Fill and every cell gets the right one, with the cells around it corrected, also when you erase. Each set keeps its own edge. All 47 pieces are laid out as one drawing with a field to try them, a piece can have several pictures used at random, and a missing one is replaced by the most alike. 'Learn from selection...' fills a set from walls already drawn on the map. The map still holds ordinary metatiles, so export does not change.
+
 - Added: the Map Editor remembers metatiles you delete. Their cells still become blank, but the old picture stays there faintly, so you can see where the walls were, and the line under the canvas names it ('Removed: wall_3'). Shift+click with Fill on one puts the picked metatile everywhere the old one stood on that layer. 'Show removed' turns this off and on, 'Clear removed' forgets it for the map (undoable). Saved with the project, never exported. Metatiles deleted in earlier versions are not remembered.
 
 - Changed: the Map Editor's 'Show grid' and 'Show descriptions' checkboxes moved to their own row under the canvas hint, so they fit in a narrow window.

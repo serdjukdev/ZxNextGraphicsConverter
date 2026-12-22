@@ -122,6 +122,13 @@ public static class MetatileService
     {
         var kind = metatile.Kind;
         project.Metatiles.Remove(metatile);
+        foreach (var set in project.AutoTileSets)
+        {
+            foreach (var (mask, pieces) in set.Pieces.ToList())
+            {
+                if (pieces.RemoveAll(p => p.MetatileId == metatile.Id) > 0 && pieces.Count == 0) set.Pieces.Remove(mask);
+            }
+        }
 
         var remaining = project.Metatiles.Where(m => m.Kind == kind).OrderBy(m => m.SortIndex).ToList();
         var remap = new Dictionary<byte, byte>();

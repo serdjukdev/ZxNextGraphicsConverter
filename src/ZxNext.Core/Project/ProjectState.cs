@@ -29,6 +29,9 @@ public class ProjectState
     public List<MapAsset> Maps { get; } = [];
     public List<MapTemplate> Templates { get; } = [];
 
+    /// <summary>Walls, pipes, roads that join by themselves in the Map Editor: see <see cref="Model.AutoTileSet"/>.</summary>
+    public List<AutoTileSet> AutoTileSets { get; } = [];
+
     /// <summary>Tilemap tile animations, at most one per Tile4Bpp sub-folder: see <see cref="Model.TileAnimation"/>. A folder with no entry here is a plain tile bank.</summary>
     public List<TileAnimation> TileAnimations { get; } = [];
 

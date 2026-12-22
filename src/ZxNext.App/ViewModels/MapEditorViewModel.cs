@@ -272,6 +272,32 @@ public partial class MapEditorViewModel : ObservableObject
 
     public bool HasSelectedTemplate => SelectedPaletteTemplate is not null;
 
+    [ObservableProperty]
+    private ObservableCollection<AutoTileSetListItemViewModel> setPalette = [];
+
+    /// <summary>The picked set (walls, pipes): Brush and Fill then choose every piece by its surroundings. Excludes a picked metatile or template.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPaintReady))]
+    [NotifyPropertyChangedFor(nameof(CanFillSelection))]
+    [NotifyPropertyChangedFor(nameof(CanvasHintText))]
+    [NotifyPropertyChangedFor(nameof(CanvasHintForeground))]
+    private AutoTileSetListItemViewModel? selectedPaletteSet;
+
+    /// <summary>The Sets palette is shown. At most one of this and <see cref="ShowTemplatePalette"/> is on.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMetatilePalette))]
+    private bool showSetPalette;
+
+    partial void OnShowSetPaletteChanged(bool value)
+    {
+        if (value) ShowTemplatePalette = false;
+    }
+
+    partial void OnShowTemplatePaletteChanged(bool value)
+    {
+        if (value) ShowSetPalette = false;
+    }
+
     /// <summary>Toggles which of the two grid-layer palettes (Metatiles/Templates) is visible: plain UI state, not persisted, matching <see cref="IsGridVisible"/>'s own shape.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowMetatilePalette))]
@@ -290,7 +316,7 @@ public partial class MapEditorViewModel : ObservableObject
     /// <summary>True when Brush/Fill put one random cell of the selected template per map cell instead of stamping it.</summary>
     public bool IsRandomPaintEffective => IsRandomPaintActive && ShowTemplatePalette && IsGridLayerActive && SelectedPaletteTemplate is not null;
 
-    public bool ShowMetatilePalette => !ShowTemplatePalette;
+    public bool ShowMetatilePalette => !ShowTemplatePalette && !ShowSetPalette;
 
     /// <summary>
     /// GridSize=1's paint-time attribute picker (Mirror X/Y, Rotate, palette slot) — non-null only when
@@ -359,7 +385,7 @@ public partial class MapEditorViewModel : ObservableObject
     private TilePaletteItemViewModel? selectedPaletteSprite;
 
     /// <summary>True once the relevant palette (metatile or sprite, depending on the active layer) has something picked — drives the instructional banner/canvas highlight, same purpose as the Metatile Editor's IsPaintModeActive. There's no separate Paint "tool" to also check — see the class doc comment.</summary>
-    public bool IsPaintReady => IsGridLayerActive ? SelectedPaletteMetatile is not null || SelectedPaletteTemplate is not null : SelectedPaletteSprite is not null;
+    public bool IsPaintReady => IsGridLayerActive ? SelectedPaletteMetatile is not null || SelectedPaletteTemplate is not null || SelectedPaletteSet is not null : SelectedPaletteSprite is not null;
 
     /// <summary>Active only on a grid layer (Tilemap/8bpp Tile) — cell-unit rectangle from the Select tool's marquee drag. Null selection and an empty SelectedSprites collection are mutually exclusive with each other (only one is ever populated, matching whichever layer was active when the selection was made) but both are cleared together on layer/map switch since neither survives a context they no longer apply to.</summary>
     [ObservableProperty]
@@ -375,7 +401,7 @@ public partial class MapEditorViewModel : ObservableObject
 
     public bool HasSelection => IsGridLayerActive ? GridSelection is not null : SelectedSprites.Count > 0;
 
-    public bool CanFillSelection => IsGridLayerActive && GridSelection is not null && (SelectedPaletteMetatile is not null || IsRandomPaintEffective);
+    public bool CanFillSelection => IsGridLayerActive && GridSelection is not null && (SelectedPaletteMetatile is not null || SelectedPaletteSet is not null || IsRandomPaintEffective);
 
     public bool CanSaveSelectionAsTemplate => IsGridLayerActive && GridSelection is not null;
 
@@ -392,6 +418,7 @@ public partial class MapEditorViewModel : ObservableObject
                 : "Select: drag on the canvas to select an area.";
             if (HasSelection) return "Selection active: the Delete key or the button below clears its contents.";
             if (IsRandomPaintEffective) return "Random: click or drag to paint, each cell gets one random cell of the template. Empty template cells leave the map as it is.";
+            if (IsGridLayerActive && SelectedPaletteSet is not null) return "Set: click or drag to draw, sides and corners are picked for you. Ctrl erases and closes the edge.";
             if (IsPaintReady) return IsGridLayerActive ? "Ready — click or drag on the canvas to paint." : "Ready — click on the canvas to place it.";
             return IsGridLayerActive ? "Pick something below, then click or drag on the canvas." : "Pick something below, then click on the canvas.";
         }
@@ -766,6 +793,7 @@ public partial class MapEditorViewModel : ObservableObject
         CancelSetUserByteTool();
         RefreshMetatilePalette();
         RefreshTemplatePalette();
+        RefreshSetPalette();
         RefreshSpritePalette();
         RefreshPaintAttributes();
         RenderPreview();
@@ -780,12 +808,13 @@ public partial class MapEditorViewModel : ObservableObject
         if (!IsGridLayerActive) IsFillToolActive = false; // Fill only works on a grid layer
         RefreshMetatilePalette();
         RefreshTemplatePalette();
+        RefreshSetPalette();
         RefreshPaintAttributes();
     }
 
     partial void OnSelectedPaletteMetatileChanged(MetatileListItemViewModel? value)
     {
-        if (value is not null) SelectedPaletteTemplate = null;
+        if (value is not null) (SelectedPaletteTemplate, SelectedPaletteSet) = (null, null);
         RefreshPaintAttributes();
         // Fill tool with an area selected: picking a metatile fills the area with it (try one, then another).
         // Not for the eyedropper: taking a metatile off the map only picks it.
@@ -794,7 +823,7 @@ public partial class MapEditorViewModel : ObservableObject
 
     partial void OnSelectedPaletteTemplateChanged(MapTemplateListItemViewModel? value)
     {
-        if (value is not null) SelectedPaletteMetatile = null;
+        if (value is not null) (SelectedPaletteMetatile, SelectedPaletteSet) = (null, null);
         // Same refill-on-pick as a metatile, when the template paints at random.
         if (value is not null && IsRandomPaintEffective && IsFillToolActive && GridSelection is not null) FillGridSelection(erase: false);
     }
@@ -1118,6 +1147,104 @@ public partial class MapEditorViewModel : ObservableObject
                 .Select(t => new MapTemplateListItemViewModel(t, _project, _renderCache)));
     }
 
+    partial void OnSelectedPaletteSetChanged(AutoTileSetListItemViewModel? value)
+    {
+        if (value is null) return;
+        (SelectedPaletteMetatile, SelectedPaletteTemplate) = (null, null);
+        if (!_isEyedropping && IsFillToolActive && GridSelection is not null) FillGridSelection(erase: false);
+    }
+
+    private MetatileKind ActiveKind => ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp;
+
+    /// <summary>Sets of the active layer's Kind and the map's metatile size, like <see cref="RefreshTemplatePalette"/>.</summary>
+    private void RefreshSetPalette()
+    {
+        SetPalette = SelectedMap is null || !IsGridLayerActive
+            ? []
+            : new ObservableCollection<AutoTileSetListItemViewModel>(
+                _project.AutoTileSets.Where(s => s.Kind == ActiveKind && s.GridSize == SelectedMap.Map.MetatileGridSize)
+                    .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(s => new AutoTileSetListItemViewModel(s, _project, _renderCache)));
+    }
+
+    public bool IsSetNameTaken(string candidate, AutoTileSet? except) =>
+        _project.AutoTileSets.Any(s => s != except && string.Equals(s.Name, candidate.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>In: the set to edit, or null and the name of a new one. Out: what the set window works on; nothing is stored until <see cref="SaveSet"/>.</summary>
+    public AutoTileSetViewModel? EditSet(AutoTileSet? set, string name)
+    {
+        if (SelectedMap is null || !IsGridLayerActive) return null;
+        set ??= new AutoTileSet { Name = name.Trim(), Kind = ActiveKind, GridSize = SelectedMap.Map.MetatileGridSize };
+        return new AutoTileSetViewModel(_project, set, SelectedMap.Map, GridSelection, _renderCache);
+    }
+
+    /// <summary>Stores an edited or new set and picks it. Not undoable, like templates. Cells already on the map stay as they are.</summary>
+    public void SaveSet(AutoTileSet edited)
+    {
+        var index = _project.AutoTileSets.FindIndex(s => s.Id == edited.Id);
+        if (index < 0) _project.AutoTileSets.Add(edited);
+        else _project.AutoTileSets[index] = edited;
+        ReloadSets(edited);
+        StatusText = $"Saved set '{edited.Name}' ({edited.Pieces.Count} of {AutoTiler.AllMasks.Count} pieces).";
+    }
+
+    public void RenameSet(AutoTileSet set, string newName)
+    {
+        newName = newName.Trim();
+        if (newName.Length == 0 || newName == set.Name) return;
+        StatusText = $"Renamed set '{set.Name}' to '{newName}'.";
+        set.Name = newName;
+        ReloadSets(SelectedPaletteSet?.Set);
+    }
+
+    public void DeleteSet(AutoTileSet set)
+    {
+        var confirm = MessageBox.Show($"Delete set '{set.Name}'? Its metatiles and the maps stay as they are. This cannot be undone.", "Delete set", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes) return;
+        _project.AutoTileSets.Remove(set);
+        ReloadSets(SelectedPaletteSet?.Set);
+        StatusText = $"Deleted set '{set.Name}'.";
+    }
+
+    /// <summary>Rebuilds the list and picks <paramref name="select"/> again, without refilling a selected area.</summary>
+    private void ReloadSets(AutoTileSet? select)
+    {
+        RefreshSetPalette();
+        _isEyedropping = true;
+        SelectedPaletteSet = SetPalette.FirstOrDefault(s => s.Set == select);
+        _isEyedropping = false;
+        HasChanges = true;
+        IsStatusError = false;
+    }
+
+    /// <summary>In: cells of the active grid layer. Draws them with the picked set, or erases them, and fixes the pieces around. Runs inside the caller's stroke.</summary>
+    private void ApplySet(IReadOnlyCollection<int> cells, bool erase)
+    {
+        if (SelectedMap is null || SelectedPaletteSet is not { } item || cells.Count == 0) return;
+        if (!erase && item.Set.Pieces.Count == 0)
+        {
+            StatusText = $"Set '{item.Name}' has no pieces yet: right-click it and choose Edit...";
+            IsStatusError = true;
+            return;
+        }
+
+        var map = SelectedMap.Map;
+        var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
+        var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;
+        var writes = AutoTiler.Plan(_project, map, ActiveKind, cells, erase ? null : item.Set, Random.Shared);
+        if (writes.Count == 0) return;
+        foreach (var write in writes)
+        {
+            SetGridCell(layer, write.Cell, write.Value);
+            if (isTileMode) SetCellAttribute(layer, write.Cell, write.Attribute);
+        }
+
+        int col0 = writes.Min(w => w.Cell % map.Width), col1 = writes.Max(w => w.Cell % map.Width);
+        int row0 = writes.Min(w => w.Cell / map.Width), row1 = writes.Max(w => w.Cell / map.Width);
+        var size = map.CellPixelSize;
+        RenderPreviewRegion(new Int32Rect(col0 * size, row0 * size, (col1 - col0 + 1) * size, (row1 - row0 + 1) * size));
+    }
+
     /// <summary>
     /// Rebuilds <see cref="PaintAttributes"/> from scratch — always fresh defaults (unmirrored, native
     /// palette), never carried over from whatever was selected before, so switching tiles never silently
@@ -1328,6 +1455,12 @@ public partial class MapEditorViewModel : ObservableObject
         var index = row * map.Width + col;
         var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;
 
+        if (SelectedPaletteSet is not null)
+        {
+            ApplySet([index], forceErase);
+            return;
+        }
+
         byte newValue;
         byte newAttr;
         if (forceErase)
@@ -1464,9 +1597,19 @@ public partial class MapEditorViewModel : ObservableObject
 
         var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
         var index = row * map.Width + col;
+        if (ShowSetPalette && AutoTiler.SetsByValue(_project, ActiveKind, map.MetatileGridSize)[layer.MetatileIndices[index]] is { } pickedSet)
+        {
+            _isEyedropping = true;
+            SelectedPaletteSet = SetPalette.FirstOrDefault(s => s.Set == pickedSet);
+            _isEyedropping = false;
+            StatusText = $"Picked set '{pickedSet.Name}'.";
+            IsStatusError = false;
+            return;
+        }
         if (MetatilePalette.FirstOrDefault(m => m.Metatile.SortIndex == layer.MetatileIndices[index]) is not { } picked) return;
 
         ShowTemplatePalette = false;
+        ShowSetPalette = false;
         _isEyedropping = true;
         try
         {
@@ -1496,6 +1639,7 @@ public partial class MapEditorViewModel : ObservableObject
     /// selection, only inside it; a click outside it drops the selection first. One undo step.
     /// <paramref name="everywhere"/> (Shift held): every such cell of the layer, connected or not. On the
     /// trace of a deleted metatile: only the cells it was removed from.
+    /// With a set picked, all pieces of one set count as the same metatile.
     /// </summary>
     public void FloodFillAt(int pixelX, int pixelY, bool erase, bool everywhere = false)
     {
@@ -1516,7 +1660,7 @@ public partial class MapEditorViewModel : ObservableObject
         {
             newValue = BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize);
         }
-        else if (!random)
+        else if (!random && SelectedPaletteSet is null)
         {
             if (SelectedPaletteMetatile is null)
             {
@@ -1534,7 +1678,10 @@ public partial class MapEditorViewModel : ObservableObject
         var startIndex = startRow * map.Width + startCol;
         var oldValue = layer.MetatileIndices[startIndex];
         var oldAttr = isTileMode ? layer.CellAttributes[startIndex] : (byte)0;
-        if (!random && oldValue == newValue && oldAttr == newAttr) return; // already that: nothing to fill
+        var sets = SelectedPaletteSet is null ? null : AutoTiler.SetsByValue(_project, ActiveKind, map.MetatileGridSize);
+        var startSet = sets?[oldValue];
+        var setCells = new List<int>();
+        if ((sets is null || erase) && !random && oldValue == newValue && oldAttr == newAttr) return; // already that: nothing to fill
 
         var kind = ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp;
         var trace = everywhere && oldValue == BlankValueFor(kind, map.MetatileGridSize) ? RemovedAt(map, kind, startIndex, oldValue)?.Removed : null;
@@ -1557,7 +1704,11 @@ public partial class MapEditorViewModel : ObservableObject
             filled++;
             var col = index % map.Width;
             var row = index / map.Width;
-            if (!random)
+            if (sets is not null)
+            {
+                setCells.Add(index);
+            }
+            else if (!random)
             {
                 SetGridCell(layer, index, newValue);
                 if (isTileMode) SetCellAttribute(layer, index, newAttr);
@@ -1575,7 +1726,8 @@ public partial class MapEditorViewModel : ObservableObject
             TryQueue(col, row - 1);
             TryQueue(col, row + 1);
         }
-        RenderPreviewRegion(new Int32Rect(minCol * cellPixelSize, minRow * cellPixelSize,
+        if (sets is not null) ApplySet(setCells, erase);
+        else RenderPreviewRegion(new Int32Rect(minCol * cellPixelSize, minRow * cellPixelSize,
             (maxCol - minCol + 1) * cellPixelSize, (maxRow - minRow + 1) * cellPixelSize));
         EndStroke();
         if (everywhere)
@@ -1589,6 +1741,13 @@ public partial class MapEditorViewModel : ObservableObject
             if (!bounds.Contains(col, row)) return;
             var index = row * map.Width + col;
             if (visited[index]) return;
+            if (startSet is not null)
+            {
+                if (sets![layer.MetatileIndices[index]] != startSet) return;
+                visited[index] = true;
+                pending.Push(index);
+                return;
+            }
             if (layer.MetatileIndices[index] != oldValue) return;
             if (trace is not null)
             {
@@ -2117,8 +2276,15 @@ public partial class MapEditorViewModel : ObservableObject
     {
         if (!IsGridLayerActive || SelectedMap is null || GridSelection is not { } rect) return;
         var random = !erase && IsRandomPaintEffective;
-        if (!erase && !random && SelectedPaletteMetatile is null) return;
+        if (!erase && !random && SelectedPaletteMetatile is null && SelectedPaletteSet is null) return;
         var map = SelectedMap.Map;
+        if (SelectedPaletteSet is not null)
+        {
+            BeginStroke();
+            ApplySet(Enumerable.Range(rect.Row0, rect.Height).SelectMany(r => Enumerable.Range(r * map.Width + rect.Col0, rect.Width)).ToList(), erase);
+            EndStroke();
+            return;
+        }
         var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
         var newValue = erase
             ? BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize)
@@ -2244,6 +2410,11 @@ public partial class MapEditorViewModel : ObservableObject
         else
         {
             if (GridSelection is not { } rect) return;
+            if (SelectedPaletteSet is not null)
+            {
+                FillGridSelection(erase: true);
+                return;
+            }
             var layer = ActiveLayer == MapLayerKind.Tilemap ? map.TilemapLayer : map.TileLayer8Bpp;
             var blankValue = BlankValueFor(ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp, map.MetatileGridSize);
             var isTileMode = ActiveLayer == MapLayerKind.Tilemap && map.MetatileGridSize == 1;

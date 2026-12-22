@@ -186,11 +186,14 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <ToggleButton Grid.Column="0" Content="Metatiles" IsChecked="{Binding ShowMetatilePalette, Mode=OneWay}" Click="ShowMetatilesPalette_OnClick" Margin="0,0,2,0" />
                         <ToggleButton Grid.Column="1" Content="Templates" IsChecked="{Binding ShowTemplatePalette, Mode=OneWay}" Click="ShowTemplatesPalette_OnClick" Margin="2,0,2,0" />
-                        <ToggleButton Grid.Column="2" Content="&#9861;" FontSize="14" MinWidth="26" Padding="2,0"
+                        <ToggleButton Grid.Column="2" Content="Sets" IsChecked="{Binding ShowSetPalette, Mode=OneWay}" Click="ShowSetsPalette_OnClick" Margin="2,0,2,0"
+                                      ToolTip="Walls, pipes, roads: draw them and the right side or corner is put everywhere by itself." />
+                        <ToggleButton Grid.Column="3" Content="&#9861;" FontSize="14" MinWidth="26" Padding="2,0"
                                       IsChecked="{Binding IsRandomPaintActive}" IsEnabled="{Binding ShowTemplatePalette}"
                                       ToolTipService.ShowOnDisabled="True"
                                       ToolTip="Random (Templates only): Brush and Fill put one random cell of the selected template into each map cell. A metatile in more cells of the template comes up more often. Empty template cells leave the map as it is." />
@@ -199,6 +202,12 @@
                     <TextBlock DockPanel.Dock="Top" FontSize="11" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
                                Visibility="{Binding ShowTemplatePalette, Converter={StaticResource BoolToVis}}"
                                Text="New template: select an area on the map with the Select tool, then press 'Save as Template...' below. Right-click a template to rename or delete it." />
+
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding ShowSetPalette, Converter={StaticResource BoolToVis}}">
+                        <Button DockPanel.Dock="Right" Content="Add..." VerticalAlignment="Top" Margin="6,0,0,0" Click="AddSet_OnClick" ToolTip="Makes a new set: asks for a name, then which metatile goes where." />
+                        <TextBlock FontSize="11" Foreground="Gray" TextWrapping="Wrap"
+                                   Text="Pick a set and draw: sides and corners are chosen for you. Double-click or right-click one to edit it. Walls already on the map? Select them first, then Add... and 'Learn from selection'." />
+                    </DockPanel>
 
                     <views:FilterBox x:Name="GridPaletteFilter" DockPanel.Dock="Top" Margin="0,0,0,4" />
 
@@ -223,6 +232,35 @@
                                               Visibility="{Binding ContainsPriorityTile, Converter={StaticResource BoolToVis}}" />
                                     </Grid>
                                     <TextBlock Text="{Binding Name}" FontSize="9" TextTrimming="CharacterEllipsis" MaxWidth="52" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <ListBox local:ListFilter.Text="{Binding Text, ElementName=GridPaletteFilter}" ItemsSource="{Binding SetPalette}" SelectedItem="{Binding SelectedPaletteSet}"
+                             Visibility="{Binding ShowSetPalette, Converter={StaticResource BoolToVis}}" MouseDoubleClick="SetList_OnMouseDoubleClick"
+                             BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             ItemContainerStyle="{StaticResource ThumbnailListBoxItemStyle}">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2" Background="Transparent" Width="76" ToolTip="{Binding Name}">
+                                    <StackPanel.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Edit..." Click="EditSetMenuItem_OnClick" />
+                                            <MenuItem Header="Rename..." Click="RenameSetMenuItem_OnClick" />
+                                            <MenuItem Header="Delete" Click="DeleteSetMenuItem_OnClick" />
+                                        </ContextMenu>
+                                    </StackPanel.ContextMenu>
+                                    <Border Width="72" Height="72" Background="#222">
+                                        <Image Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Name}" FontSize="9" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
+                                    <TextBlock Text="{Binding CountLabel}" FontSize="8" Foreground="Gray" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

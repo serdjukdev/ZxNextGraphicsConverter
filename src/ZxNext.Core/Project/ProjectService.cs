@@ -148,6 +148,16 @@ public static class ProjectService
                 });
             }
 
+            dto.AutoTileSets = project.AutoTileSets.Select(s => new AutoTileSetDto
+            {
+                Id = s.Id,
+                Name = s.Name,
+                Kind = s.Kind,
+                GridSize = s.GridSize,
+                MapEdgeFilled = s.MapEdgeFilled,
+                Pieces = s.Pieces.SelectMany(p => p.Value.Select(x => new AutoTilePieceDto { Mask = p.Key, MetatileId = x.MetatileId, Attribute = x.Attribute })).ToList()
+            }).ToList();
+
             foreach (var table in project.TileFrameTables)
             {
                 dto.TileFrameTables.Add(new TileFrameTableDto
@@ -380,6 +390,19 @@ public static class ProjectService
                 MetatileIndices = t.MetatileIndices,
                 CellAttributes = t.CellAttributes
             });
+        }
+
+        var metatileIds = project.Metatiles.Select(m => m.Id).ToHashSet();
+        foreach (var s in dto.AutoTileSets ?? [])
+        {
+            var set = new AutoTileSet { Id = s.Id, Name = s.Name, Kind = s.Kind, GridSize = s.GridSize, MapEdgeFilled = s.MapEdgeFilled };
+            foreach (var piece in s.Pieces.Where(p => metatileIds.Contains(p.MetatileId)))
+            {
+                var mask = AutoTiler.Normalize(piece.Mask);
+                if (!set.Pieces.TryGetValue(mask, out var pieces)) set.Pieces[mask] = pieces = [];
+                pieces.Add(new AutoTilePiece(piece.MetatileId, piece.Attribute));
+            }
+            project.AutoTileSets.Add(set);
         }
 
         foreach (var t in dto.TileFrameTables)

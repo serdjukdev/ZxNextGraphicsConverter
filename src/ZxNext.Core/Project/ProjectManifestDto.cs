@@ -18,6 +18,8 @@ public class ProjectManifestDto
     public List<AssetDto> Assets { get; set; } = [];
     public List<MetatileDto> Metatiles { get; set; } = [];
     public List<MapTemplateDto> Templates { get; set; } = [];
+    /// <summary>Null in files saved before this field existed.</summary>
+    public List<AutoTileSetDto>? AutoTileSets { get; set; }
     public List<MapDto> Maps { get; set; } = [];
     public List<ObjectTypeDto> ObjectTypes { get; set; } = [];
 
@@ -154,6 +156,24 @@ public class MapTemplateDto
     public int Height { get; set; }
     public byte[] MetatileIndices { get; set; } = [];
     public byte[]? CellAttributes { get; set; }
+}
+
+/// <summary>See <see cref="Model.AutoTileSet"/>.</summary>
+public class AutoTileSetDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public MetatileKind Kind { get; set; }
+    public int GridSize { get; set; }
+    public bool MapEdgeFilled { get; set; }
+    public List<AutoTilePieceDto> Pieces { get; set; } = [];
+}
+
+public class AutoTilePieceDto
+{
+    public byte Mask { get; set; }
+    public Guid MetatileId { get; set; }
+    public byte Attribute { get; set; }
 }
 
 public class SpritePlacementDto

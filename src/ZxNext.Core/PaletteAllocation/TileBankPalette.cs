@@ -172,7 +172,8 @@ public static class TileBankPalette
 
     private static bool AnyMapOverride(ProjectState project) =>
         project.Maps.Any(m => m.TilemapLayer.CellAttributes.Any(HasOverride))
-        || project.Templates.Any(t => t.CellAttributes?.Any(HasOverride) == true);
+        || project.Templates.Any(t => t.CellAttributes?.Any(HasOverride) == true)
+        || project.AutoTileSets.Any(s => s.Pieces.Values.Any(p => p.Any(x => HasOverride(x.Attribute))));
 
     private static bool HasOverride(byte packed) => CellAttributePacking.Unpack(packed).PaletteSlotOverride is not null;
 

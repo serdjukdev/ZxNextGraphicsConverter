@@ -257,12 +257,53 @@ public partial class MapEditorWindow : Window
 
     private void ShowMetatilesPalette_OnClick(object sender, RoutedEventArgs e)
     {
-        if (DataContext is MapEditorViewModel vm) vm.ShowTemplatePalette = false;
+        if (DataContext is MapEditorViewModel vm) (vm.ShowTemplatePalette, vm.ShowSetPalette) = (false, false);
     }
 
     private void ShowTemplatesPalette_OnClick(object sender, RoutedEventArgs e)
     {
         if (DataContext is MapEditorViewModel vm) vm.ShowTemplatePalette = true;
+    }
+
+    private void ShowSetsPalette_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MapEditorViewModel vm) vm.ShowSetPalette = true;
+    }
+
+    private void AddSet_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MapEditorViewModel vm) return;
+        var dialog = new RenameAssetWindow("wall", name => vm.IsSetNameTaken(name, null), "Another set already uses this name.", "Create") { Owner = this, Title = "New set" };
+        if (dialog.ShowDialog() == true) EditSet(vm, null, dialog.NewName);
+    }
+
+    private void EditSetMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MapEditorViewModel vm && sender is MenuItem { DataContext: AutoTileSetListItemViewModel item }) EditSet(vm, item.Set, item.Name);
+    }
+
+    private void SetList_OnMouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MapEditorViewModel vm && (e.OriginalSource as FrameworkElement)?.DataContext is AutoTileSetListItemViewModel item) EditSet(vm, item.Set, item.Name);
+    }
+
+    private void EditSet(MapEditorViewModel vm, AutoTileSet? set, string name)
+    {
+        if (vm.EditSet(set, name) is not { } editor) return;
+        var window = new AutoTileSetWindow { DataContext = editor, Owner = this };
+        if (window.ShowDialog() == true) vm.SaveSet(editor.Draft);
+    }
+
+    private void RenameSetMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MapEditorViewModel vm || sender is not MenuItem { DataContext: AutoTileSetListItemViewModel item }) return;
+        var dialog = new RenameAssetWindow(item.Name, name => vm.IsSetNameTaken(name, item.Set), "Another set already uses this name.") { Owner = this, Title = "Rename set" };
+        if (dialog.ShowDialog() == true) vm.RenameSet(item.Set, dialog.NewName);
+    }
+
+    private void DeleteSetMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is MapEditorViewModel vm && sender is MenuItem { DataContext: AutoTileSetListItemViewModel item }) vm.DeleteSet(item.Set);
     }
 
     private void SaveAsTemplate_OnClick(object sender, RoutedEventArgs e)

@@ -167,7 +167,7 @@ public static class TileBankPalette
             : null;
     }
 
-    private static bool AnyOverride(ProjectState project) =>
+    public static bool AnyOverride(ProjectState project) =>
         AnyMapOverride(project) || project.Metatiles.Any(m => m.Kind == MetatileKind.FourBpp && m.Cells.Any(c => c.PaletteSlotOverride is not null));
 
     private static bool AnyMapOverride(ProjectState project) =>

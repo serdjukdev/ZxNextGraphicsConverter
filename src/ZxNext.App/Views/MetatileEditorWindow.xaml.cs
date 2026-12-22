@@ -119,6 +119,17 @@ public partial class MetatileEditorWindow : Window
         if (sender is MenuItem { DataContext: MetatileListItemViewModel { IsReservedBlank: false } item }) vm.RequestReplaceImage(item.Metatile);
     }
 
+    /// <summary>Offers the selected metatiles, or the whole list when the clicked one is not part of a multi-selection. Starts on the clicked one.</summary>
+    private void ReplaceImagesMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MetatileEditorViewModel vm) return;
+        if (sender is not MenuItem { DataContext: MetatileListItemViewModel { IsReservedBlank: false } item }) return;
+
+        var selected = MetatileList.SelectedItems.Cast<MetatileListItemViewModel>().ToHashSet();
+        var offered = selected.Count > 1 && selected.Contains(item) ? vm.Metatiles.Where(selected.Contains) : vm.Metatiles;
+        vm.RequestReplaceImages(offered.Where(i => !i.IsReservedBlank).Select(i => i.Metatile).ToList(), item.Metatile);
+    }
+
     /// <summary>F2 on the gallery renames whatever single item is selected — the keyboard twin of the right-click menu item above. Ignored for a multi-selection (renaming several metatiles to one name is impossible, names are unique ASM labels).</summary>
     private void MetatileList_OnPreviewKeyDown(object sender, KeyEventArgs e)
     {

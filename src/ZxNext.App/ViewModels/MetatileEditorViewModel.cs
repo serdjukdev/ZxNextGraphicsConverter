@@ -63,6 +63,11 @@ public partial class MetatileEditorViewModel : ObservableObject
 
     public void RequestReplaceImage(Metatile metatile) => ReplaceImageRequested?.Invoke(metatile);
 
+    /// <summary>Raised by "Replace images of several...": the metatiles to offer and the one to start on. Run by the owner, like <see cref="ReplaceImageRequested"/>.</summary>
+    public event Action<IReadOnlyList<Metatile>, Metatile>? ReplaceImagesRequested;
+
+    public void RequestReplaceImages(IReadOnlyList<Metatile> metatiles, Metatile first) => ReplaceImagesRequested?.Invoke(metatiles, first);
+
     /// <summary>
     /// Called back once the owner has replaced a metatile's picture: existing tiles now hold different
     /// pixels (under the same ids) and some cells may point at brand-new tiles, so every cached render is

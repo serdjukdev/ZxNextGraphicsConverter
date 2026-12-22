@@ -809,6 +809,27 @@ public partial class MainViewModel : ObservableObject
         return new ImportOutcome(true, ImportFailureReason.None, category, null);
     }
 
+    /// <summary>Gives many metatiles new pictures at once, see <see cref="MetatileBatchReplacer"/>. Out: null, or why nothing was changed.</summary>
+    public string? ReplaceMetatileImages(IReadOnlyList<MetatilePicture> pictures, MetatileBatchSettings settings)
+    {
+        var result = MetatileBatchReplacer.Apply(_project, pictures, settings);
+        if (result.Error is { } error)
+        {
+            PixelEditor.StatusText = $"Replacing images failed, nothing was changed: {error}";
+            return error;
+        }
+
+        foreach (var id in result.Removed) Tree.RemoveAssetNode(id, _project);
+        foreach (var asset in result.Replaced) Tree.ReplaceAssetNode(asset.Id, asset, _project);
+        foreach (var asset in result.Created) Tree.AddAssetNode(asset, _project);
+        Tree.ClearMultiSelection();
+        _undoStack.Clear();
+        OnSelectionChanged();
+        HasUnsavedChanges = true;
+        PixelEditor.StatusText = $"Replaced the picture of {result.MetatilesChanged} metatile(s): {result.Replaced.Count + result.Created.Count} new tile(s), {result.Replaced.Count + result.Removed.Count} old one(s) freed.";
+        return null;
+    }
+
     /// <summary>
     /// Rebuilds an entire category's palette from scratch — the palette BANK for a 4bpp category
     /// (<see cref="AssetCategoryExtensions.UsesPaletteBank"/>), or the ONE shared flat palette for a

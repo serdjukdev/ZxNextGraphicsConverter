@@ -628,6 +628,7 @@ public partial class MainWindow : Window
         // "Replace image..." on a metatile imports tiles and touches the Project Tree, neither of which
         // the Metatile Editor owns, so it asks for it and this window does the work.
         vm.ReplaceImageRequested += metatile => ReplaceMetatileImage(metatile, vm, dialog);
+        vm.ReplaceImagesRequested += (metatiles, first) => ReplaceMetatileImages(metatiles, first, vm, dialog);
         dialog.ShowDialog();
         if (vm.HasChanges) _viewModel.HasUnsavedChanges = true;
         // Creating the very first metatile of some Kind+GridSize can silently auto-create that Kind's
@@ -730,6 +731,20 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(_viewModel.PixelEditor.StatusText, "Replace metatile image", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    /// <summary>"Replace images of several...": in: the metatiles to offer and the one to start on. The window pairs them with cells of a source image.</summary>
+    private void ReplaceMetatileImages(IReadOnlyList<Metatile> metatiles, Metatile first, MetatileEditorViewModel editorVm, Window owner)
+    {
+        if (metatiles.Count == 0) return;
+        var pairsVm = new ReplaceImagesViewModel(_viewModel.Project, _viewModel.SourceImages, metatiles, id => _viewModel.DecodeProjectSource(id)?.Decoded);
+        var window = new ReplaceImagesWindow { DataContext = pairsVm, Owner = owner };
+        if (pairsVm.Pairs.FirstOrDefault(p => p.Metatile == first) is { } pair) window.SelectPair(pair);
+        if (window.ShowDialog() != true) return;
+
+        var error = _viewModel.ReplaceMetatileImages(pairsVm.BuildPictures(), pairsVm.Settings);
+        editorVm.RefreshAfterExternalTileChange();
+        if (error is not null) MessageBox.Show(owner, error, "Replace images", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     /// <summary>

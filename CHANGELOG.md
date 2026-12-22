@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: 'Replace images of several...' on the right-click menu of the Metatile Editor's list gives many metatiles new pictures in one window. Pair each metatile with a cell of a source image by clicking, or drag over cells to hand them out in order; one cell can go to several metatiles, and pairs can come from different images. All pairs are counted together: equal 8x8 tiles are shared, tiles the project already has are reused, and old tiles nothing shows any more are freed first, so a full tile set can be swapped whole. The window shows the new, freed and remaining tile slots as you go, and if something does not fit, nothing is changed. Metatiles keep their names and indices, so maps stay as they are.
+
 - Added: Shift+click with the Map Editor's Fill tool replaces the clicked metatile with the picked one everywhere on the active layer of the map, or only inside the selection when you click in one. Ctrl+Shift+click replaces it with blank. One undo step, and the status line says how many cells changed.
 
 - Added: in the Atlas Slicer the mouse wheel zooms the picture around the cursor (up to 32x), the middle button drags it, 'Fit' shows it whole again, and the window can be resized.

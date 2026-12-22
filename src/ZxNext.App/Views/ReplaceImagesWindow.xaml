@@ -1,0 +1,171 @@
+<Window x:Class="ZxNext.App.Views.ReplaceImagesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ZxNext.App"
+        xmlns:views="clr-namespace:ZxNext.App.Views"
+        xmlns:vm="clr-namespace:ZxNext.App.ViewModels"
+        d:DataContext="{d:DesignInstance Type=vm:ReplaceImagesViewModel}"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008/design"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        Title="Replace Images" Width="1100" Height="740" MinWidth="860" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+        PreviewKeyDown="Window_OnPreviewKeyDown" Closing="Window_OnClosing">
+    <Window.Resources>
+        <Style x:Key="PreviewFrameStyle" TargetType="Border">
+            <Setter Property="Width" Value="52" />
+            <Setter Property="Height" Value="52" />
+            <Setter Property="BorderBrush" Value="#999" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="#222" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftPaneColumn" Width="300" MinWidth="250" />
+            <ColumnDefinition Width="5" />
+            <ColumnDefinition x:Name="RightPaneColumn" Width="*" MinWidth="520" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: metatiles, old picture and new picture -->
+        <DockPanel Grid.Column="0" Margin="0,0,6,0">
+            <TextBlock DockPanel.Dock="Top" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"
+                       Text="Old picture, new picture. The highlighted metatile gets the next cell you click." />
+            <views:FilterBox x:Name="NameFilter" DockPanel.Dock="Top" Margin="0,0,0,4" />
+            <WrapPanel DockPanel.Dock="Bottom" Margin="0,2,0,0">
+                <Button Content="Clear selected" Margin="0,4,6,0" Click="ClearSelected_OnClick"
+                        ToolTip="The selected metatiles keep their old picture (Delete)." />
+                <Button Content="Undo" Margin="0,4,0,0" Click="Undo_OnClick" ToolTip="Take back the last pairing (Ctrl+Z)." />
+            </WrapPanel>
+            <ListBox x:Name="PairList" ItemsSource="{Binding Pairs}" SelectionMode="Extended"
+                     local:ListFilter.Text="{Binding Text, ElementName=NameFilter}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionChanged="PairList_OnSelectionChanged">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="BorderThickness" Value="2" />
+                        <Setter Property="BorderBrush" Value="Transparent" />
+                        <Setter Property="Padding" Value="2" />
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="#CCE4FF" />
+                                <Setter Property="BorderBrush" Value="#2A7FFF" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Name}">
+                            <Border Style="{StaticResource PreviewFrameStyle}">
+                                <Image Source="{Binding OldPreview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                            </Border>
+                            <TextBlock Text="&#8594;" FontSize="16" VerticalAlignment="Center" Margin="6,0" />
+                            <Border Style="{StaticResource PreviewFrameStyle}">
+                                <Image Source="{Binding NewPreview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                            </Border>
+                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+
+        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" Background="#CCC" DragDelta="Splitter_OnDragDelta" />
+
+        <!-- Right: the new picture -->
+        <Grid Grid.Column="2" Margin="6,0,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0">
+                <Button DockPanel.Dock="Right" Content="Browse..." Margin="6,0,0,0" Command="{Binding BrowseCommand}"
+                        ToolTip="Pick a file from disk. It is added to the project's source images." />
+                <TextBlock Text="New picture" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" DisplayMemberPath="FileName" VerticalAlignment="Center"
+                          ToolTip="Pairs already made keep the picture they were taken from, so you can mix several." />
+            </DockPanel>
+
+            <WrapPanel Grid.Row="1" Margin="0,6,0,4">
+                <WrapPanel.Resources>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="FontSize" Value="11" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="Margin" Value="0,0,4,0" />
+                    </Style>
+                    <Style TargetType="TextBox">
+                        <Setter Property="Width" Value="42" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="Margin" Value="0,0,12,0" />
+                    </Style>
+                </WrapPanel.Resources>
+                <TextBlock Text="Offset left" />
+                <TextBox Text="{Binding OffsetLeft, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="Offset top" />
+                <TextBox Text="{Binding OffsetTop, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="Spacing" />
+                <TextBox Text="{Binding Spacing, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Text="Colours per tile" />
+                <TextBox Text="{Binding MaxColors, UpdateSourceTrigger=PropertyChanged}"
+                         ToolTip="A new 8x8 tile with more colours is reduced to this many. Lower it when the palettes have no room." />
+                <TextBlock Text="Zoom" />
+                <TextBlock x:Name="ZoomLabel" FontWeight="Bold" MinWidth="40" />
+                <Button Content="Fit" Click="Fit_OnClick" ToolTip="Show the whole picture again." />
+            </WrapPanel>
+
+            <Border Grid.Row="2" BorderBrush="#666" BorderThickness="1">
+                <ScrollViewer x:Name="SheetScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="#222"
+                              SizeChanged="SheetScroll_OnSizeChanged"
+                              PreviewMouseWheel="SheetScroll_OnPreviewMouseWheel"
+                              PreviewMouseDown="SheetScroll_OnPreviewMouseDown"
+                              PreviewMouseMove="SheetScroll_OnPreviewMouseMove"
+                              PreviewMouseUp="SheetScroll_OnPreviewMouseUp"
+                              LostMouseCapture="SheetScroll_OnLostMouseCapture">
+                    <Grid x:Name="SheetHost" Cursor="Hand" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#222"
+                          MouseLeftButtonDown="SheetHost_OnMouseLeftButtonDown"
+                          MouseMove="SheetHost_OnMouseMove"
+                          MouseLeave="SheetHost_OnMouseLeave"
+                          MouseLeftButtonUp="SheetHost_OnMouseLeftButtonUp"
+                          LostMouseCapture="SheetHost_OnLostMouseCapture">
+                        <Image Source="{Binding SelectedSource.Thumbnail}" Stretch="None" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                        <Canvas IsHitTestVisible="False">
+                            <Path x:Name="GridCells" Stroke="#80FFFFFF" />
+                            <Path x:Name="UsedCells" Stroke="LimeGreen" Fill="#3000FF00" />
+                            <Path x:Name="CurrentCells" Stroke="Yellow" />
+                            <Path x:Name="PointedCells" Stroke="DodgerBlue" Fill="#501E90FF" />
+                        </Canvas>
+                    </Grid>
+                </ScrollViewer>
+            </Border>
+
+            <StackPanel Grid.Row="3">
+                <TextBlock Text="{Binding HoverText}" FontSize="11" TextTrimming="CharacterEllipsis" Height="16" Margin="0,3,0,0" />
+                <TextBlock FontSize="11" Foreground="Gray" TextWrapping="Wrap"
+                           Text="Click: one cell. Drag: cells row by row to the next metatiles, empty ones skipped. Several metatiles selected: a click gives them all the same cell. Wheel zooms, middle button drags the picture. Green: already used, yellow: used by the highlighted metatile." />
+            </StackPanel>
+        </Grid>
+
+        <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" Content="Replace" Width="100" IsEnabled="{Binding HasPairs}" VerticalAlignment="Center" Click="Replace_OnClick" />
+            <Button DockPanel.Dock="Right" Content="Cancel" Width="80" Margin="12,0,8,0" IsCancel="True" VerticalAlignment="Center" />
+            <TextBox Text="{Binding PlanText, Mode=OneWay}" MinHeight="34" VerticalAlignment="Center">
+                <TextBox.Style>
+                    <Style TargetType="TextBox" BasedOn="{StaticResource CopyableTextStyle}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPlanError}" Value="True">
+                                <Setter Property="Foreground" Value="Red" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBox.Style>
+            </TextBox>
+        </DockPanel>
+    </Grid>
+</Window>

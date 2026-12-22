@@ -827,7 +827,8 @@ public partial class MapEditorViewModel : ObservableObject
         if (!IsGridLayerActive) IsFillToolActive = false; // Fill only works on a grid layer
         RefreshMetatilePalette();
         RefreshTemplatePalette();
-        if (SelectedPaletteSet is { } picked && (!IsGridLayerActive || picked.Set.Kind != ActiveKind)) SelectedPaletteSet = null;
+        SelectedPaletteSet = null;
+        RefreshSetPalette();
         RefreshPaintAttributes();
     }
 
@@ -1170,19 +1171,18 @@ public partial class MapEditorViewModel : ObservableObject
     {
         if (value is null) return;
         (SelectedPaletteMetatile, SelectedPaletteTemplate) = (null, null);
-        SetActiveLayer(value.Set.Kind == MetatileKind.FourBpp ? MapLayerKind.Tilemap : MapLayerKind.TileLayer8Bpp);
         if (!_isEyedropping && IsFillToolActive && GridSelection is not null) FillGridSelection(erase: false);
     }
 
     private MetatileKind ActiveKind => ActiveLayer == MapLayerKind.Tilemap ? MetatileKind.FourBpp : MetatileKind.EightBpp;
 
-    /// <summary>Sets of the map's metatile size, of both layers: an empty list on the other layer looked like the sets were lost. Picking one goes to its layer.</summary>
+    /// <summary>Sets of the active layer and the map's metatile size, same filter as <see cref="RefreshTemplatePalette"/>.</summary>
     private void RefreshSetPalette()
     {
-        SetPalette = SelectedMap is null
+        SetPalette = SelectedMap is null || !IsGridLayerActive
             ? []
             : new ObservableCollection<AutoTileSetListItemViewModel>(
-                _project.AutoTileSets.Where(s => s.GridSize == SelectedMap.Map.MetatileGridSize)
+                _project.AutoTileSets.Where(s => s.Kind == ActiveKind && s.GridSize == SelectedMap.Map.MetatileGridSize)
                     .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(s => new AutoTileSetListItemViewModel(s, _project, _renderCache)));
     }

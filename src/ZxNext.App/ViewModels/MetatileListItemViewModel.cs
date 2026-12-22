@@ -1,4 +1,6 @@
-﻿using System.Windows.Media.Imaging;
+﻿using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using ZxNext.App.Rendering;
 using ZxNext.Core.Model;
@@ -40,6 +42,39 @@ public partial class MetatileListItemViewModel(Metatile metatile, ProjectState p
 
     /// <summary>Mirrors <see cref="ZxNext.Core.Model.Metatile.IsReservedBlank"/> — drives whether this item can be a drag SOURCE for reordering (never — it must stay first) and, as a drop TARGET, whether "insert before" is refused (would bump it out of the first slot).</summary>
     public bool IsReservedBlank => Metatile.IsReservedBlank;
+
+    /// <summary>Metatile Editor: thumbnail side in WPF units, same as in its XAML.</summary>
+    private const double ThumbnailSize = 56;
+
+    /// <summary>Metatile Editor: outlines of the cells that hold the tile picked in the palette, null when there are none.</summary>
+    [ObservableProperty]
+    private Geometry? pickedTileOutline;
+
+    public bool ContainsPickedTile => PickedTileOutline is not null;
+
+    /// <summary>Metatile Editor: pink frame, a used metatile with the picked tile.</summary>
+    [ObservableProperty]
+    private bool showUsedFrame;
+
+    /// <summary>Metatile Editor: red frame, an unused metatile that is selected or has the picked tile.</summary>
+    [ObservableProperty]
+    private bool showUnusedFrame;
+
+    /// <summary>In: the tile picked in the palette, or null. Outlines every cell of this metatile that holds it.</summary>
+    public void MarkCellsWith(Guid? tileId)
+    {
+        const double inset = 2.5; // half of the widest stroke, keeps it inside the cell
+        var side = ThumbnailSize / Metatile.GridSize;
+        var outline = new GeometryGroup();
+        for (var i = 0; i < Metatile.Cells.Count; i++)
+        {
+            if (Metatile.Cells[i].TileAssetId != tileId) continue;
+            outline.Children.Add(new RectangleGeometry(new Rect(
+                i % Metatile.GridSize * side + inset, i / Metatile.GridSize * side + inset, side - 2 * inset, side - 2 * inset)));
+        }
+        if (outline.Children.Count > 0) outline.Freeze();
+        PickedTileOutline = outline.Children.Count > 0 ? outline : null;
+    }
 
     /// <summary>Drag-and-drop reorder feedback (MetatileEditorWindow's code-behind) — a thin vertical line left/right of this item showing exactly where the dragged one will land (the gallery flows left-to-right, wrapping rows, unlike the main tree's top-to-bottom list). At most one item in the list has either set true at any time.</summary>
     [ObservableProperty]

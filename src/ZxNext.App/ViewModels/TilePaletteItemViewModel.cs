@@ -24,6 +24,14 @@ public partial class TilePaletteItemViewModel(GraphicsAsset asset, ProjectState 
     /// <summary>Tile8Bpp Layer2 priority tile (see <see cref="GraphicsAsset.IsPriority"/>) — shows a small green corner marker on the thumbnail.</summary>
     public bool IsPriority => Asset.IsPriority;
 
+    /// <summary>Metatile Editor: pink frame, a used tile of a metatile selected in the list.</summary>
+    [ObservableProperty]
+    private bool showUsedFrame;
+
+    /// <summary>Metatile Editor: red frame, an unused tile that is picked or belongs to a selected metatile.</summary>
+    [ObservableProperty]
+    private bool showUnusedFrame;
+
     /// <summary>Set by MapEditorViewModel after each sprite-layer mutation — how many placements of this sprite asset the current map contains. Zero until set.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolTipText))]

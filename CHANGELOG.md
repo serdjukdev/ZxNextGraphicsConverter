@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added: the Metatile Editor counts tiles and metatiles, used and unused, over each list. Select metatiles and their tiles get a bright pink frame in the palette; pick a tile and every metatile that contains it gets one, with that tile outlined in yellow. Unused ones among them have a red frame with a cross, are counted separately, and are named when you hover the line. Only one of the two lists has a selection at a time; the metatile open on the right stays open when you pick a tile, so it can be painted in.
+
 - Added: 'From picture...' in the set window makes the pieces of a set, their metatiles and tiles from an image. Drag over the part that holds them and choose how to tell them apart: walls are compared with one solid piece you click, pipes and roads join where their drawing reaches the edge of the cell, a drawing put together as on a map is read by position, or place the pictures by hand. Green cells are recognised, orange ones are not and wait in the set window, red ones are left out; a click changes that. Equal tiles are shared, on the 4bpp layer also mirrored and rotated ones, and what the project already has is reused. Nothing is added until you save the set, and the window says first how many metatiles and tiles that takes.
 
 - Added: 'Replace old metatiles...' on the right-click menu of a set redraws walls made earlier from single metatiles, on all maps at once. Filter by prefix, pick the old metatiles, and every cell gets the right piece of the set; the old metatiles and the tiles only they used are deleted, unless a template or an animation needs them. Not undoable.

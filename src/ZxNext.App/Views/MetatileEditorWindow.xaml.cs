@@ -93,6 +93,13 @@ public partial class MetatileEditorWindow : Window
         _dragArmed = !item.IsReservedBlank; // the reserved blank must always stay first — never a valid drag source
     }
 
+    /// <summary>Marks the tiles of all selected metatiles in the palette. Never scrolls it: the user keeps their place.</summary>
+    private void MetatileList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is not MetatileEditorViewModel vm) return;
+        vm.MarkTilesOf(MetatileList.SelectedItems.Cast<MetatileListItemViewModel>().Select(i => i.Metatile));
+    }
+
     /// <summary>Reads whatever's currently selected in the "Existing metatiles" ListBox (native multi-select — Ctrl/Shift+click) and hands the underlying Metatiles to the ViewModel. Not a bound Command: ListBox.SelectedItems isn't a bindable dependency property, so the View has to read it directly.</summary>
     private void DeleteSelectedMetatiles_OnClick(object sender, RoutedEventArgs e)
     {

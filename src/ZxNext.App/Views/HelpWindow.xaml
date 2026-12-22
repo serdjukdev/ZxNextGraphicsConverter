@@ -309,6 +309,18 @@
                         <TextBlock Style="{StaticResource TermStyle}" Text="Ctrl+click / Shift+click a metatile → multi-select" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="Same multi-select as the Project Tree: Ctrl+click adds/removes one, Shift+click selects the range since your last click. 'Delete selected' then deletes every selected metatile, with one confirmation for the group." />
 
+                        <TextBlock Style="{StaticResource TermStyle}" Text="Bright pink frame on tiles" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="Marks the tiles of the metatile selected in the list, or of all selected ones. The marks show the metatile as saved, not unsaved changes in the draft." />
+
+                        <TextBlock Style="{StaticResource TermStyle}" Text="Bright pink frame on metatiles" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="Pick a tile in the palette: every metatile that contains it gets the frame, and the cells with that tile are outlined in yellow on its thumbnail. Ctrl+click the tile to unpick it and clear the marks. Only one of the two lists has a selection at a time: picking a tile clears it in the metatile list, selecting a metatile unpicks the tile. The metatile open on the right stays open when you pick a tile, so you can paint it in and save." />
+
+                        <TextBlock Style="{StaticResource TermStyle}" Text="Red frame with a cross, and the counts of the selection" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="Red marks what is unused among the selected and marked tiles and metatiles. A tile is used here when a used metatile contains it, so a tile found only in unused metatiles is red. The lines over the lists count the same: 'In selected metatiles' the tiles of the selected metatiles, 'Selected' the metatiles themselves, 'With picked tile' the metatiles that contain the tile picked in the palette. Hover a line to read the names of the unused ones." />
+
+                        <TextBlock Style="{StaticResource TermStyle}" Text="Tile and metatile counts" />
+                        <TextBlock Style="{StaticResource DescStyle}" Text="The line over each list counts the current Kind, whatever the filter box hides. Tiles: how many are in the palette, how many at least one metatile contains, and how many none does. Metatiles: 'used' means placed on a map or part of a set (the reserved 'Blank' counts as used), 'unused' are all the others. On a 1x1 project every tile has its own metatile, so look at the metatile line there." />
+
                         <TextBlock Style="{StaticResource TermStyle}" Text="'Delete selected' button" />
                         <TextBlock Style="{StaticResource DescStyle}" Text="Deletes whatever's currently selected in the list above. For a single metatile still placed on a map, asks to confirm first: naming exactly which map and how many cells will become the Blank tile, instead of blocking outright; selecting more than one instead just confirms the count. Neither is undoable. Deletes and re-compacts every other metatile of the same Kind to a dense index, remapping every map that used them. The reserved 'Blank' metatile itself is still always undeletable. On a 1x1 project, a metatile is just a wrapper around one tile, so this deletes that tile too (same as deleting it from the Project Tree would) — otherwise the tile would be left behind, unplaceable on any map." />
 

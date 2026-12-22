@@ -122,6 +122,17 @@ public partial class MetatileEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CreateOrSaveButtonText))]
     private MetatileListItemViewModel? selectedMetatile;
 
+    /// <summary>What the list shows as selected. Follows <see cref="SelectedMetatile"/>, but picking a tile clears only this: the metatile open on the right stays open, so the tile can be painted into it.</summary>
+    [ObservableProperty]
+    private MetatileListItemViewModel? listSelection;
+
+    private bool _clearingListForTile;
+
+    partial void OnListSelectionChanged(MetatileListItemViewModel? value)
+    {
+        if (!_clearingListForTile) SelectedMetatile = value;
+    }
+
     /// <summary>True while an existing metatile is loaded into the draft — Create/Save writes back into this SAME metatile instead of making a new one (Update never changes its Kind, see MetatileService.Update; changing SelectedKind while editing clears SelectedMetatile via OnSelectedKindChanged, exiting edit mode rather than trying to switch the loaded metatile's Kind in place).</summary>
     public bool IsEditingExisting => SelectedMetatile is not null;
 
@@ -135,6 +146,40 @@ public partial class MetatileEditorViewModel : ObservableObject
 
     [ObservableProperty]
     private bool isDraftValid;
+
+    /// <summary>Totals line over the tile palette.</summary>
+    [ObservableProperty]
+    private string tileCountText = "";
+
+    /// <summary>Totals line over the metatile list.</summary>
+    [ObservableProperty]
+    private string metatileCountText = "";
+
+    /// <summary>Totals of the tiles in the selected metatiles, and the names of the unused ones.</summary>
+    [ObservableProperty]
+    private string selectedTilesText = "";
+
+    [ObservableProperty]
+    private string selectedTilesUnused = "";
+
+    /// <summary>Totals of the selected metatiles, and the names of the unused ones.</summary>
+    [ObservableProperty]
+    private string selectedMetatilesText = "";
+
+    [ObservableProperty]
+    private string selectedMetatilesUnused = "";
+
+    /// <summary>Totals of the metatiles with the picked tile, and the names of the unused ones.</summary>
+    [ObservableProperty]
+    private string pickedTileMetatilesText = "";
+
+    [ObservableProperty]
+    private string pickedTileMetatilesUnused = "";
+
+    /// <summary>Metatiles selected in the list, as last reported by the window.</summary>
+    private HashSet<Guid> _selectedMetatileIds = [];
+    private HashSet<Guid> _usedMetatileIds = [];
+    private HashSet<Guid> _usedTileIds = [];
 
     [ObservableProperty]
     private string? statusText;
@@ -190,6 +235,7 @@ public partial class MetatileEditorViewModel : ObservableObject
     /// <summary>Loads an existing metatile into the draft for editing — Create/Save then writes back into this SAME metatile (see <see cref="IsEditingExisting"/>). Only fires for a genuine selection (the list itself is already filtered to SelectedKind, so there's never a Kind mismatch to reconcile); deselecting (value null, e.g. via NewMetatile) does NOT touch the draft — the caller is responsible for resetting it if that's what deselecting should mean.</summary>
     partial void OnSelectedMetatileChanged(MetatileListItemViewModel? value)
     {
+        ListSelection = value;
         if (value is null) return;
 
         var metatile = value.Metatile;
@@ -234,11 +280,97 @@ public partial class MetatileEditorViewModel : ObservableObject
             _project.Assets.Where(a => a.Category == category
                                        && (includeSubfolders || a.FolderPath == category.ToFolderPath()))
                 .OrderBy(a => a.SortIndex).Select(a => new TilePaletteItemViewModel(a, _project, _renderCache)));
+        RefreshCounts();
     }
 
-    private void RefreshMetatileList() =>
+    /// <summary>In: every metatile selected in the list. Unpicks the palette tile if there are any, updates the marks and totals.</summary>
+    public void MarkTilesOf(IEnumerable<Metatile> selected)
+    {
+        _selectedMetatileIds = selected.Select(m => m.Id).ToHashSet();
+        if (_selectedMetatileIds.Count > 0) SelectedPaletteTile = null;
+        RefreshMarks();
+    }
+
+    partial void OnSelectedPaletteTileChanged(TilePaletteItemViewModel? value)
+    {
+        if (value is not null)
+        {
+            // Only one list has a selection at a time.
+            _clearingListForTile = true;
+            ListSelection = null;
+            _clearingListForTile = false;
+        }
+        OutlinePickedTile();
+        RefreshMarks();
+    }
+
+    private void OutlinePickedTile()
+    {
+        foreach (var item in Metatiles) item.MarkCellsWith(SelectedPaletteTile?.Asset.Id);
+    }
+
+    /// <summary>Recounts everything for the current Kind.</summary>
+    private void RefreshCounts()
+    {
+        var tilesInMetatiles = MetatileUsageService.FindTilesInMetatiles(_project);
+        var inMetatiles = TilePalette.Count(t => tilesInMetatiles.Contains(t.Asset.Id));
+        TileCountText = $"Tiles: {TilePalette.Count}, in metatiles: {inMetatiles}, not in any: {TilePalette.Count - inMetatiles}";
+
+        _usedMetatileIds = MetatileUsageService.FindUsedMetatiles(_project, SelectedKind);
+        _usedTileIds = _project.Metatiles.Where(m => _usedMetatileIds.Contains(m.Id))
+            .SelectMany(m => m.Cells).Select(c => c.TileAssetId).ToHashSet();
+        var total = _project.Metatiles.Count(m => m.Kind == SelectedKind);
+        MetatileCountText = $"Metatiles: {total}, used: {_usedMetatileIds.Count}, unused: {total - _usedMetatileIds.Count}";
+
+        RefreshMarks();
+    }
+
+    /// <summary>Frames in both lists and the totals of what is selected or marked. A tile is used when a used metatile contains it.</summary>
+    private void RefreshMarks()
+    {
+        var selected = Metatiles.Where(m => _selectedMetatileIds.Contains(m.Metatile.Id)).ToList();
+        var selectedTileIds = selected.SelectMany(m => m.Metatile.Cells).Select(c => c.TileAssetId).ToHashSet();
+
+        foreach (var tile in TilePalette)
+        {
+            var inSelected = selectedTileIds.Contains(tile.Asset.Id);
+            var used = _usedTileIds.Contains(tile.Asset.Id);
+            tile.ShowUsedFrame = inSelected && used;
+            tile.ShowUnusedFrame = (inSelected || tile == SelectedPaletteTile) && !used;
+        }
+        foreach (var item in Metatiles)
+        {
+            var used = _usedMetatileIds.Contains(item.Metatile.Id);
+            item.ShowUsedFrame = item.ContainsPickedTile && used;
+            item.ShowUnusedFrame = (item.ContainsPickedTile || _selectedMetatileIds.Contains(item.Metatile.Id)) && !used;
+        }
+
+        (SelectedTilesText, SelectedTilesUnused) = Describe("In selected metatiles",
+            TilePalette.Where(t => selectedTileIds.Contains(t.Asset.Id)).Select(t => (t.Name, _usedTileIds.Contains(t.Asset.Id))));
+        (SelectedMetatilesText, SelectedMetatilesUnused) = Describe("Selected",
+            selected.Select(m => (m.Name, _usedMetatileIds.Contains(m.Metatile.Id))));
+        (PickedTileMetatilesText, PickedTileMetatilesUnused) = Describe("With picked tile",
+            Metatiles.Where(m => m.ContainsPickedTile).Select(m => (m.Name, _usedMetatileIds.Contains(m.Metatile.Id))));
+    }
+
+    /// <summary>Out: the totals line and, for its tooltip, the names of the unused items.</summary>
+    private static (string Text, string Unused) Describe(string label, IEnumerable<(string Name, bool Used)> items)
+    {
+        const int maxNames = 40;
+        var all = items.ToList();
+        var unused = all.Where(i => !i.Used).Select(i => i.Name).ToList();
+        var names = unused.Count == 0 ? "none" : string.Join(", ", unused.Take(maxNames));
+        if (unused.Count > maxNames) names += $" and {unused.Count - maxNames} more";
+        return ($"{label}: {all.Count}, used: {all.Count - unused.Count}, unused: {unused.Count}", $"Unused: {names}");
+    }
+
+    private void RefreshMetatileList()
+    {
         Metatiles = new ObservableCollection<MetatileListItemViewModel>(
             _project.Metatiles.Where(m => m.Kind == SelectedKind).OrderBy(m => m.SortIndex).Select(m => new MetatileListItemViewModel(m, _project, _renderCache)));
+        OutlinePickedTile();
+        RefreshCounts();
+    }
 
     /// <summary>
     /// Drag-and-drop reorder: moves <paramref name="dragged"/> to sit immediately before/after

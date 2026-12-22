@@ -5,6 +5,8 @@ using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using ZxNext.App.ViewModels;
+using ZxNext.Core.Conversion;
+using ZxNext.Core.Model;
 
 namespace ZxNext.App.Views;
 
@@ -135,6 +137,29 @@ public partial class MetatileEditorWindow : Window
         var selected = MetatileList.SelectedItems.Cast<MetatileListItemViewModel>().ToHashSet();
         var offered = selected.Count > 1 && selected.Contains(item) ? vm.Metatiles.Where(selected.Contains) : vm.Metatiles;
         vm.RequestReplaceImages(offered.Where(i => !i.IsReservedBlank).Select(i => i.Metatile).ToList(), item.Metatile);
+    }
+
+    private void CopyMetatileMenuItem_OnClick(object sender, RoutedEventArgs e) => ApplyToClicked(sender, (vm, metatiles) => vm.CopyMetatiles(metatiles));
+
+    /// <summary>Rotate and mirror items; the Tag says which.</summary>
+    private void TurnMetatileMenuItem_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: PictureTurn turn }) ApplyToClicked(sender, (vm, metatiles) => vm.TurnMetatiles(metatiles, turn));
+    }
+
+    /// <summary>In: the clicked menu item. Runs the action on its metatile, or on the whole selection when it is part of one, and selects the result.</summary>
+    private void ApplyToClicked(object sender, Func<MetatileEditorViewModel, IReadOnlyList<Metatile>, List<MetatileListItemViewModel>> action)
+    {
+        if (DataContext is not MetatileEditorViewModel vm) return;
+        if (sender is not MenuItem { DataContext: MetatileListItemViewModel { CanCopyAndTurn: true } item }) return;
+
+        var selected = MetatileList.SelectedItems.Cast<MetatileListItemViewModel>().ToHashSet();
+        var targets = selected.Contains(item) ? vm.Metatiles.Where(m => selected.Contains(m) && m.CanCopyAndTurn).ToList() : [item];
+        var results = action(vm, targets.Select(i => i.Metatile).ToList());
+        if (results.Count == 0) return;
+
+        MetatileList.SelectedItems.Clear();
+        foreach (var result in results.Where(MetatileList.Items.Contains)) MetatileList.SelectedItems.Add(result);
     }
 
     /// <summary>F2 on the gallery renames whatever single item is selected — the keyboard twin of the right-click menu item above. Ignored for a multi-selection (renaming several metatiles to one name is impossible, names are unique ASM labels).</summary>

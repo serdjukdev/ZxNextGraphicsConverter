@@ -42,6 +42,9 @@ public class GraphicsAsset
     public int SourceOffsetX { get; init; }
     public int SourceOffsetY { get; init; }
 
+    /// <summary>How the picture was turned after it was cut from the source (bits of <see cref="Conversion.TileTurn"/>, 0 = not turned), re-applied on re-quantize.</summary>
+    public int SourceTurn { get; set; }
+
     /// <summary>
     /// How many real source pixels were actually read for this asset, starting at
     /// (<see cref="SourceOffsetX"/>, <see cref="SourceOffsetY"/>) — equals <see cref="Width"/>/

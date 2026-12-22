@@ -334,6 +334,7 @@ public static class MetatileBatchReplacer
         StretchMode = a.StretchMode,
         SourceImageId = a.SourceImageId,
         SourceOffsetX = a.SourceOffsetX,
+        SourceTurn = a.SourceTurn,
         SourceOffsetY = a.SourceOffsetY,
         SourceCropWidth = a.SourceCropWidth,
         SourceCropHeight = a.SourceCropHeight,

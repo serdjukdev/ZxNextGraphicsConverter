@@ -104,6 +104,8 @@ public class AssetDto
     public StretchMode StretchMode { get; set; }
     public Guid? SourceImageId { get; set; }
     public string PackedDataFile { get; set; } = "";
+    /// <summary>See <see cref="Model.GraphicsAsset.SourceTurn"/>. 0 in older project files.</summary>
+    public int SourceTurn { get; set; }
     public int SourceOffsetX { get; set; }
     public int SourceOffsetY { get; set; }
     public int SourceCropWidth { get; set; }

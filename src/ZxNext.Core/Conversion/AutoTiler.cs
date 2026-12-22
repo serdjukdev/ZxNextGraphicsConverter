@@ -100,7 +100,7 @@ public static class AutoTiler
         var lines = new List<string>();
         foreach (var set in project.AutoTileSets)
         {
-            var lost = set.Pieces.Values.Sum(pieces => pieces.Count(p => ids.Contains(p.MetatileId)));
+            var lost = set.Pieces.Values.Sum(pieces => pieces.Distinct().Count(p => ids.Contains(p.MetatileId)));
             if (lost == 0) continue;
             var emptied = set.Pieces.Values.Count(pieces => pieces.Count > 0 && pieces.All(p => ids.Contains(p.MetatileId)));
             lines.Add($"Set '{set.Name}' loses {lost} picture(s), {emptied} of its {set.Pieces.Count} pieces will be empty.");

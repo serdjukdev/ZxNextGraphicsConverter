@@ -211,6 +211,19 @@ public class AutoTileSetBuilderTests
     }
 
     [Fact]
+    public void RepeatedPicture_KeepsItsCount_WhenTheSetIsBuilt()
+    {
+        var (draft, pictures) = FullDraft();
+        var often = draft.Pieces[0][0];
+        var rare = draft.Pieces[AutoTiler.Up][0];
+        draft.Pieces[0] = [.. Enumerable.Repeat(often, 9), rare];
+
+        var pieces = AutoTileSetBuilder.Apply(_project, draft, pictures, Settings).Set!.Pieces[0];
+
+        Assert.Equal([9, 1], pieces.GroupBy(p => p).Select(g => g.Count()));
+    }
+
+    [Fact]
     public void MetatilesOfASet_AreNotUnused_AndLossesAreNamed()
     {
         var (draft, pictures) = FullDraft();

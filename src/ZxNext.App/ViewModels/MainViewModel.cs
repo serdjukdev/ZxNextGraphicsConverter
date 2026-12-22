@@ -587,7 +587,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         var rect = new PixelRect(asset.SourceOffsetX, asset.SourceOffsetY, asset.Width, asset.Height);
-        return PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, rect);
+        return TileTurn.Apply(PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, rect), 4, asset.SourceTurn);
     }
 
     /// <summary>Re-converts one already-placed tile/sprite from its original source region (tracked via SourceOffsetX/Y), replacing its pixels/palette assignment in place.</summary>
@@ -623,6 +623,7 @@ public partial class MainViewModel : ObservableObject
         result.Asset.SortIndex = asset.SortIndex; // re-quantize replaces the asset object; keep its original export/tile-index position
         result.Asset.IsLocked = asset.IsLocked;   // ...and its lock state — re-quantizing a locked asset must not silently unlock it
         result.Asset.IsMapRepresentative = asset.IsMapRepresentative; // ...and whether it's its sub-folder's map icon
+        result.Asset.SourceTurn = asset.SourceTurn;
         // IsPriority is already set by the import above (priority: asset.IsPriority), which also allocated the priority colour twins.
         Tree.ReplaceAssetNode(asset.Id, result.Asset, _project); // keeps its position in the list instead of jumping to the bottom
 
@@ -940,7 +941,7 @@ public partial class MainViewModel : ObservableObject
 
                     var decoded = _decoder.Decode(source.FilePath);
                     var rect = new PixelRect(asset.SourceOffsetX, asset.SourceOffsetY, asset.Width, asset.Height);
-                    var cellRgba = PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, rect);
+                    var cellRgba = TileTurn.Apply(PixelRectExtractor.Extract(decoded.Rgba32, decoded.Width, rect), 4, asset.SourceTurn);
                     var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
 
                     var result = AssetImporter.Import(_project, cellSource, cellRgba, category, asset.FolderPath, ditherModeFor(asset), maxColorsPerTile, asset.SourceOffsetX, asset.SourceOffsetY,
@@ -953,6 +954,7 @@ public partial class MainViewModel : ObservableObject
                         result.Asset.SortIndex = asset.SortIndex; // full category rebuild replaces every asset; keep original relative order
                         result.Asset.IsLocked = asset.IsLocked;
                         result.Asset.IsMapRepresentative = asset.IsMapRepresentative;
+                        result.Asset.SourceTurn = asset.SourceTurn;
                         _project.RemapAssetReferences(asset.Id, result.Asset.Id);
                         replaced.Add((asset.Id, result.Asset));
                         succeeded++;
@@ -1222,6 +1224,7 @@ public partial class MainViewModel : ObservableObject
                         result.Asset.SortIndex = asset.SortIndex; // re-quantize replaces the asset object; keep its original export/tile-index position
                         result.Asset.IsLocked = asset.IsLocked;   // ...and lock state (IsPriority already carried by the import's `priority:` arg above)
                         result.Asset.IsMapRepresentative = asset.IsMapRepresentative;
+                        result.Asset.SourceTurn = asset.SourceTurn;
                         replaced.Add((asset.Id, result.Asset));
                         succeeded++;
                     }

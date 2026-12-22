@@ -137,7 +137,7 @@ public static class AssetImporter
     }
 
     /// <summary>Asset names double as ASM export labels, so they must be unique project-wide. A brand-new import that collides gets an auto "_2", "_3", ... suffix; a re-quantize (which re-imports under the SAME name as the asset it's about to replace) passes that asset's own id via <paramref name="excludeAssetId"/> so it doesn't collide with itself.</summary>
-    private static string EnsureUniqueName(ProjectState project, string desiredName, Guid? excludeAssetId)
+    internal static string EnsureUniqueName(ProjectState project, string desiredName, Guid? excludeAssetId)
     {
         bool IsTaken(string candidate) => project.Assets.Any(a =>
             a.Id != excludeAssetId && string.Equals(a.Name, candidate, StringComparison.OrdinalIgnoreCase));
@@ -156,7 +156,7 @@ public static class AssetImporter
     }
 
     /// <summary>Next value in the project's global creation-order sequence — one higher than the highest <see cref="GraphicsAsset.SortIndex"/> currently in use, so newly imported assets always sort after everything already there (siblings of a multi-cell slice get consecutive values in raster order, since <see cref="AtlasSlicer.AtlasSliceParameters.ComputeCellRects"/> yields cells row by row and the caller imports them in that same order).</summary>
-    private static int NextSortIndex(ProjectState project) =>
+    internal static int NextSortIndex(ProjectState project) =>
         project.Assets.Count == 0 ? 0 : project.Assets.Max(a => a.SortIndex) + 1;
 
     /// <summary>

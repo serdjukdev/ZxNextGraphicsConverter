@@ -101,6 +101,7 @@ public static class ProjectService
                     StretchMode = asset.StretchMode,
                     SourceImageId = asset.SourceImageId,
                     PackedDataFile = entryName,
+                    SourceTurn = asset.SourceTurn,
                     SourceOffsetX = asset.SourceOffsetX,
                     SourceOffsetY = asset.SourceOffsetY,
                     SourceCropWidth = asset.SourceCropWidth,
@@ -345,6 +346,7 @@ public static class ProjectService
                 DitherMode = a.DitherMode,
                 StretchMode = a.StretchMode,
                 SourceImageId = a.SourceImageId,
+                SourceTurn = a.SourceTurn,
                 SourceOffsetX = a.SourceOffsetX,
                 SourceOffsetY = a.SourceOffsetY,
                 SourceCropWidth = a.SourceCropWidth > 0 ? a.SourceCropWidth : a.Width, // projects saved before this field existed default to "no padding" (crop == full size)

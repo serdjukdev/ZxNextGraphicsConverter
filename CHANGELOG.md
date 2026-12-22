@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added: 'Copy next to it', 'Rotate clockwise', 'Mirror left-right' and 'Mirror top-bottom' on the right-click menu of the Metatile Editor's list, for one metatile or all selected ones. The copy goes right after the original and maps stay as they are. Rotate and mirror turn the metatile itself, on every map that shows it: copy it first for a turned variant. 4bpp metatiles need no new tiles; for 8bpp a tile with the turned pixels is reused or added, and a re-quantize keeps it turned. Not on a 1x1 project.
+
+- Added: one metatile can be put into a piece of a set several times, so it comes up more often: Ctrl+click waves 9 times and bubbles once, and about one cell of ten gets bubbles. The set window shows each picture once, with its count and chance; a click takes one away.
+
+- Changed: Ctrl+click on an empty piece of a set no longer moves on to the next empty piece, so more pictures can be added to it at once.
+
 - Added: the Metatile Editor counts tiles and metatiles, used and unused, over each list. Select metatiles and their tiles get a bright pink frame in the palette; pick a tile and every metatile that contains it gets one, with that tile outlined in yellow. Unused ones among them have a red frame with a cross, are counted separately, and are named when you hover the line. Only one of the two lists has a selection at a time; the metatile open on the right stays open when you pick a tile, so it can be painted in.
 
 - Added: 'From picture...' in the set window makes the pieces of a set, their metatiles and tiles from an image. Drag over the part that holds them and choose how to tell them apart: walls are compared with one solid piece you click, pipes and roads join where their drawing reaches the edge of the cell, a drawing put together as on a map is read by position, or place the pictures by hand. Green cells are recognised, orange ones are not and wait in the set window, red ones are left out; a click changes that. Equal tiles are shared, on the 4bpp layer also mirrored and rotated ones, and what the project already has is reused. Nothing is added until you save the set, and the window says first how many metatiles and tiles that takes.

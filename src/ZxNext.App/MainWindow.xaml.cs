@@ -628,6 +628,7 @@ public partial class MainWindow : Window
         // "Replace image..." on a metatile imports tiles and touches the Project Tree, neither of which
         // the Metatile Editor owns, so it asks for it and this window does the work.
         vm.ReplaceImageRequested += metatile => ReplaceMetatileImage(metatile, vm, dialog);
+        vm.TilesChanged += _viewModel.SyncMapEditorTiles;
         vm.ReplaceImagesRequested += (metatiles, first) => ReplaceMetatileImages(metatiles, first, vm, dialog);
         dialog.ShowDialog();
         if (vm.HasChanges) _viewModel.HasUnsavedChanges = true;

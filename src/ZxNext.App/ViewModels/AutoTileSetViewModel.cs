@@ -55,8 +55,12 @@ public partial class SetMetatileViewModel(Metatile metatile, BitmapSource previe
     private bool isUsed;
 }
 
-/// <summary>One picture of the picked slot.</summary>
-public sealed record SetVariantViewModel(AutoTilePiece Piece, BitmapSource Preview, string Name);
+/// <summary>One picture of the picked slot: how many times it is there, out of how many in all.</summary>
+public sealed record SetVariantViewModel(AutoTilePiece Piece, BitmapSource Preview, string Name, int Count, int Total)
+{
+    public string ChanceText => $"\u00D7{Count}, {100.0 * Count / Total:0}%";
+    public string ToolTipText => $"{Name}: {Count} of {Total}, comes up in about {100.0 * Count / Total:0.#}% of cells. Click to take one away, Ctrl+click it in the list below to add one.";
+}
 
 /// <summary>
 /// Backs the set window: which metatile goes to which of the 47 slots. Works on <see cref="Draft"/>,
@@ -184,20 +188,21 @@ public partial class AutoTileSetViewModel : ObservableObject
     /// <summary>A random number per cell of the try field, so pieces with several pictures look as mixed as on the map, but do not flicker.</summary>
     private static readonly int[] TryRolls = Enumerable.Range(0, TryColumns * TryRows).Select(_ => Random.Shared.Next()).ToArray();
 
-    /// <summary>Puts a metatile into the picked slot: instead of what is there, or next to it as one more random variant. A slot that was empty hands over to the next empty one.</summary>
+    /// <summary>Puts a metatile into the picked slot: instead of what is there, or next to it as one more random variant (the same one again comes up more often). A plain click on an empty slot hands over to the next empty one.</summary>
     public void Place(SetMetatileViewModel item, bool asVariant)
     {
         if (!item.IsFree) return;
         var piece = new AutoTilePiece(item.Metatile.Id);
         var wasEmpty = !Draft.Pieces.TryGetValue(SelectedMask, out var old);
-        if (old is not null && (asVariant ? old.Contains(piece) : old is [var only] && only == piece)) return;
+        if (!asVariant && old is [var only] && only == piece) return;
 
         PushUndo();
         Draft.Pieces[SelectedMask] = asVariant && old is not null ? [.. old, piece] : [piece];
-        if (wasEmpty) SelectNextEmpty();
+        if (wasEmpty && !asVariant) SelectNextEmpty();
         Refresh();
     }
 
+    /// <summary>Takes the picture out of the picked slot once.</summary>
     public void Remove(SetVariantViewModel variant)
     {
         if (!Draft.Pieces.TryGetValue(SelectedMask, out var pieces) || !pieces.Contains(variant.Piece)) return;
@@ -254,7 +259,7 @@ public partial class AutoTileSetViewModel : ObservableObject
         if (added == 0) _undo.Pop();
         SelectNextEmpty();
         Refresh();
-        var several = Draft.Pieces.Values.Count(p => p.Count > 1);
+        var several = Draft.Pieces.Values.Count(p => p.Distinct().Count() > 1);
         MessageText = added == 0
             ? "Nothing new in the selected area."
             : $"Learned {added} picture(s), {Draft.Pieces.Count - before} new slot(s)." +
@@ -343,8 +348,8 @@ public partial class AutoTileSetViewModel : ObservableObject
     }
 
     private void RefreshVariants() => Variants = Draft.Pieces.TryGetValue(SelectedMask, out var pieces)
-        ? pieces.Where(p => PictureOf(p) is not null)
-            .Select(p => new SetVariantViewModel(p, PictureOf(p)!, Metatiles.First(m => m.Metatile.Id == p.MetatileId).Name)).ToList()
+        ? pieces.GroupBy(p => p).Where(g => PictureOf(g.Key) is not null)
+            .Select(g => new SetVariantViewModel(g.Key, PictureOf(g.Key)!, Metatiles.First(m => m.Metatile.Id == g.Key.MetatileId).Name, g.Count(), pieces.Count)).ToList()
         : [];
 
     partial void OnSelectedMaskChanged(byte value)

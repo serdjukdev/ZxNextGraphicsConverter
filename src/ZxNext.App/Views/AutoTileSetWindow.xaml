@@ -44,7 +44,7 @@
         <!-- Right: the picked slot and the metatiles -->
         <DockPanel Grid.Column="1">
             <TextBlock DockPanel.Dock="Top" Text="{Binding SlotText}" FontWeight="Bold" TextWrapping="Wrap" />
-            <Border DockPanel.Dock="Top" BorderBrush="#999" BorderThickness="1" Height="66" Margin="0,4,0,4">
+            <Border DockPanel.Dock="Top" BorderBrush="#999" BorderThickness="1" Height="84" Margin="0,4,0,4">
                 <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding Variants}">
                         <ItemsControl.ItemsPanel>
@@ -54,12 +54,12 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Margin="3" Padding="1" Width="44" Height="44" Click="Variant_OnClick">
-                                    <Button.ToolTip>
-                                        <TextBlock Text="{Binding Name, StringFormat='{}{0}. Click to remove it from this piece.'}" />
-                                    </Button.ToolTip>
-                                    <Image Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
-                                </Button>
+                                <StackPanel Margin="3" ToolTip="{Binding ToolTipText}">
+                                    <Button Padding="1" Width="44" Height="44" Click="Variant_OnClick">
+                                        <Image Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                    </Button>
+                                    <TextBlock Text="{Binding ChanceText}" FontSize="10" MinWidth="50" TextAlignment="Center" />
+                                </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -74,7 +74,7 @@
                         ToolTip="Fills the pieces from an area of the map that is already drawn right. Select it with the Select tool before you open this window." />
             </WrapPanel>
             <TextBlock DockPanel.Dock="Top" FontSize="11" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,4"
-                       Text="Click a metatile to put it into the picked piece, the next empty piece is picked then. Ctrl+click adds it as one more picture, used at random. One metatile may go into several pieces." />
+                       Text="Click a metatile to put it into the picked piece, the next empty piece is picked then. Ctrl+click adds it as one more picture, used at random; the same one again comes up more often. One metatile may go into several pieces." />
             <views:FilterBox x:Name="MetatileFilter" DockPanel.Dock="Top" Margin="0,0,0,4" />
             <Border BorderBrush="#999" BorderThickness="1">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">

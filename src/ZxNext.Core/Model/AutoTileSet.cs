@@ -18,7 +18,7 @@ public sealed class AutoTileSet
     /// <summary>Whether cells outside the map count as filled.</summary>
     public bool MapEdgeFilled { get; set; } = true;
 
-    /// <summary>Mask (see <see cref="Conversion.AutoTiler"/>) to its pictures; several = picked at random. No entry = not set.</summary>
+    /// <summary>Mask (see <see cref="Conversion.AutoTiler"/>) to its pictures; several = picked at random, one listed several times comes up more often. No entry = not set.</summary>
     public SortedDictionary<byte, List<AutoTilePiece>> Pieces { get; } = [];
 
     /// <summary>A separate copy to edit; same id.</summary>

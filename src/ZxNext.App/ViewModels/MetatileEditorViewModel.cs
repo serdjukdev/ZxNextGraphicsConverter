@@ -274,14 +274,18 @@ public partial class MetatileEditorViewModel : ObservableObject
     private void RefreshTilePalette()
     {
         var category = SelectedKind == MetatileKind.FourBpp ? AssetCategory.Tile4Bpp : AssetCategory.Tile8Bpp;
-        var includeSubfolders = category == AssetCategory.Tile8Bpp
+        _paletteHasSubfolders = category == AssetCategory.Tile8Bpp
                                 && (AppSettingsStore.Load().SubfolderAssetsInEditor ?? false);
         TilePalette = new ObservableCollection<TilePaletteItemViewModel>(
-            _project.Assets.Where(a => a.Category == category
-                                       && (includeSubfolders || a.FolderPath == category.ToFolderPath()))
+            _project.Assets.Where(a => a.Category == category && IsInPalette(a))
                 .OrderBy(a => a.SortIndex).Select(a => new TilePaletteItemViewModel(a, _project, _renderCache)));
         RefreshCounts();
     }
+
+    private bool _paletteHasSubfolders;
+
+    /// <summary>In: a tile of the current Kind. Out: whether the palette lists it.</summary>
+    private bool IsInPalette(GraphicsAsset tile) => _paletteHasSubfolders || tile.FolderPath == tile.Category.ToFolderPath();
 
     /// <summary>In: every metatile selected in the list. Unpicks the palette tile if there are any, updates the marks and totals.</summary>
     public void MarkTilesOf(IEnumerable<Metatile> selected)
@@ -616,6 +620,94 @@ public partial class MetatileEditorViewModel : ObservableObject
         if (metatile.GridSize != 1 || metatile.IsReservedBlank) return null;
         if (metatile.Cells.FirstOrDefault() is not { } cell) return null;
         return _project.Assets.FirstOrDefault(a => a.Id == cell.TileAssetId) is { IsReservedBlank: false } tileAsset ? tileAsset : null;
+    }
+
+    /// <summary>Tiles added to and removed from the project by rotating or mirroring; the owner updates its tree.</summary>
+    public event Action<IReadOnlyList<GraphicsAsset>, IReadOnlyList<Guid>>? TilesChanged;
+
+    /// <summary>8bpp tiles made here by rotating or mirroring. One that no metatile shows any more is removed again.</summary>
+    private readonly HashSet<Guid> _turnedTileIds = [];
+
+    /// <summary>In: metatiles. Puts a copy right after each. Out: the copies, for the window to select.</summary>
+    public List<MetatileListItemViewModel> CopyMetatiles(IReadOnlyList<Metatile> metatiles)
+    {
+        var copies = new List<MetatileListItemViewModel>();
+        if (HasUnsavedDraftOf(metatiles)) return copies;
+
+        string? error = null;
+        foreach (var metatile in metatiles)
+        {
+            var result = MetatileTurnService.CopyNextTo(_project, metatile);
+            if (result.Metatile is not { } copy)
+            {
+                error = result.Error;
+                break;
+            }
+            // Inserted, not rebuilt: the list keeps its scroll position.
+            var item = new MetatileListItemViewModel(copy, _project, _renderCache);
+            Metatiles.Insert(Metatiles.IndexOf(Metatiles.First(m => m.Metatile == metatile)) + 1, item);
+            copies.Add(item);
+        }
+
+        if (copies.Count > 0) HasChanges = true;
+        RefreshCounts();
+        StatusText = copies.Count == 1 ? $"Copied to '{copies[0].Name}'." : $"Copied {copies.Count} metatile(s).";
+        if (error is not null) StatusText += " " + error;
+        IsStatusError = error is not null;
+        return copies;
+    }
+
+    /// <summary>In: metatiles, how to turn them. Turns each in place, on the maps too. Out: their new list items, for the window to select.</summary>
+    public List<MetatileListItemViewModel> TurnMetatiles(IReadOnlyList<Metatile> metatiles, PictureTurn turn)
+    {
+        var items = new List<MetatileListItemViewModel>();
+        if (metatiles.Count == 0 || HasUnsavedDraftOf(metatiles)) return items;
+
+        var created = metatiles.SelectMany(m => MetatileTurnService.Turn(_project, m, turn)).ToList();
+        _turnedTileIds.UnionWith(created.Select(t => t.Id));
+        var shown = MetatileUsageService.FindTilesInMetatiles(_project);
+        var removed = _turnedTileIds.Where(id => !shown.Contains(id)).ToList();
+        foreach (var id in removed)
+        {
+            _project.RemoveAsset(id);
+            _turnedTileIds.Remove(id);
+            if (TilePalette.FirstOrDefault(t => t.Asset.Id == id) is { } old) TilePalette.Remove(old);
+        }
+        created.RemoveAll(t => removed.Contains(t.Id));
+        foreach (var tile in created.Where(IsInPalette)) TilePalette.Add(new TilePaletteItemViewModel(tile, _project, _renderCache));
+
+        // Replaced one by one, not rebuilt: the list keeps its scroll position.
+        foreach (var metatile in metatiles)
+        {
+            var item = new MetatileListItemViewModel(metatile, _project, _renderCache);
+            Metatiles[Metatiles.IndexOf(Metatiles.First(m => m.Metatile == metatile))] = item;
+            items.Add(item);
+        }
+
+        HasChanges = true;
+        RefreshCounts();
+        if (created.Count > 0 || removed.Count > 0) TilesChanged?.Invoke(created, removed);
+
+        var done = turn == PictureTurn.RotateClockwise ? "Rotated" : "Mirrored";
+        var maps = metatiles.SelectMany(m => ReferenceIntegrityService.FindMapsReferencingMetatile(_project, m)).Select(x => x.Map).Distinct().Count();
+        StatusText = (metatiles.Count == 1 ? $"{done} '{metatiles[0].Name}'." : $"{done} {metatiles.Count} metatile(s).")
+            + (maps > 0 ? $" It changed on {maps} map(s) too." : "")
+            + (created.Count > 0 ? $" Added {created.Count} tile(s)." : "");
+        IsStatusError = false;
+        return items;
+    }
+
+    /// <summary>True, with a message, when one of these is open on the right with changes that are not saved: they would be lost.</summary>
+    private bool HasUnsavedDraftOf(IReadOnlyList<Metatile> metatiles)
+    {
+        if (SelectedMetatile?.Metatile is not { } open || !metatiles.Contains(open)) return false;
+        var same = DraftName == open.Name && DraftCells.Count == open.Cells.Count && DraftCells.Zip(open.Cells).All(p =>
+            p.First.TileAsset?.Id == p.Second.TileAssetId && p.First.MirrorX == p.Second.MirrorX && p.First.MirrorY == p.Second.MirrorY
+            && p.First.Rotate == p.Second.Rotate && p.First.PaletteSlotOverride == p.Second.PaletteSlotOverride);
+        if (same) return false;
+        StatusText = $"'{open.Name}' has unsaved changes on the right. Press 'Save Changes' or 'New' first.";
+        IsStatusError = true;
+        return true;
     }
 
     /// <summary>Deselects whatever's loaded for editing and clears the draft, so the next Create starts a brand-new metatile instead of saving over the one that was selected.</summary>

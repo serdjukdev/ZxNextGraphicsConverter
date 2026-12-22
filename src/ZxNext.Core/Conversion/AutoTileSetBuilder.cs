@@ -93,7 +93,11 @@ public static class AutoTileSetBuilder
 
         foreach (var mask in set.Pieces.Keys.ToList())
         {
-            set.Pieces[mask] = set.Pieces[mask].Select(p => made.TryGetValue(p.MetatileId, out var m) ? p with { MetatileId = m.Id } : p).Distinct().ToList();
+            // Repeats are the chance of a picture and stay. Different pictures that became one metatile do not add up.
+            set.Pieces[mask] = set.Pieces[mask].GroupBy(p => p)
+                .Select(g => (Piece: made.TryGetValue(g.Key.MetatileId, out var m) ? g.Key with { MetatileId = m.Id } : g.Key, Count: g.Count()))
+                .GroupBy(x => x.Piece)
+                .SelectMany(g => Enumerable.Repeat(g.Key, g.Max(x => x.Count))).ToList();
         }
         var category = blankTile.Category;
         return new SetBuildResult(null, set, made.Count - reused, reused, newTiles,

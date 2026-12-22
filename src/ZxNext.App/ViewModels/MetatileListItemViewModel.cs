@@ -76,6 +76,9 @@ public partial class MetatileListItemViewModel(Metatile metatile, ProjectState p
         PickedTileOutline = outline.Children.Count > 0 ? outline : null;
     }
 
+    /// <summary>Copy, rotate and mirror: not for the blank one, nor on a 1x1 project, where a metatile is just its tile.</summary>
+    public bool CanCopyAndTurn => !Metatile.IsReservedBlank && Metatile.GridSize > 1;
+
     /// <summary>Drag-and-drop reorder feedback (MetatileEditorWindow's code-behind) — a thin vertical line left/right of this item showing exactly where the dragged one will land (the gallery flows left-to-right, wrapping rows, unlike the main tree's top-to-bottom list). At most one item in the list has either set true at any time.</summary>
     [ObservableProperty]
     private bool showDropIndicatorLeft;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added: 'Replace image...' on a Source Images row's right-click menu puts another file in the place of that picture. Every tile, sprite and Layer2 image made from it is updated, cut from the same positions, with its own dither and stretch; names, export indices and maps stay as they are. If the new picture has a different size, a warning shows both sizes and asks first; if it is too small for a region an asset was cut from, nothing is changed. The row takes the new file's name, and 'Reload from disk' then reads the new file. Not undoable.
+
+- Fixed: 'Reload from disk' froze the app for a long time on a picture with many tiles. It now runs in the background with a progress window, and does much less repeated work.
+
 - Added: 'Replace images of several...' on the right-click menu of a sprite or a sprite folder in the Project Tree gives many sprites new pictures in one window, for example a whole redrawn animation. Click a 16x16 cell of a source image for one sprite, or drag over several to hand them out in order. Sprites keep their name, index, lock and 'Show in Map Editor' box, so maps, objects and animations stay as they are. If the colours do not fit, nothing is changed.
 
 - Fixed: turning off 'Allow sub-folder assets in map/metatile editor' in Settings removed every sub-folder sprite from all maps. Sprites on maps now stay. If metatiles show Tile8Bpp tiles from sub-folders, the app asks before making those cells blank, and No turns the setting back on.

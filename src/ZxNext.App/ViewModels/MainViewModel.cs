@@ -105,7 +105,8 @@ public partial class MainViewModel : ObservableObject
 
         SourceImages.SourceImageAdded += source => _project.SourceImages.Add(source);
         SourceImages.DeleteImageRequested += DeleteSourceImage;
-        SourceImages.ReloadImageRequested += ReloadSourceImage;
+        SourceImages.ReloadImageRequested += async id => await ReloadSourceImageAsync(id);
+        SourceImages.ReplaceImageRequested += async id => await ReplaceSourceImageAsync(id);
         // The previewed source image was removed: show the selected asset again.
         SourceImages.Images.CollectionChanged += (_, _) =>
         {
@@ -1190,7 +1191,7 @@ public partial class MainViewModel : ObservableObject
             return [];
         }
 
-        return await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing folder...", "in this folder");
+        return await ReQuantizeAssetsAsync(affected, newDitherMode, newStretchMode, "Re-quantizing folder...", "in this folder");
     }
 
     /// <summary>
@@ -1206,81 +1207,87 @@ public partial class MainViewModel : ObservableObject
         var affected = _project.Assets.Where(a => assetIds.Contains(a.Id)).ToList();
         if (affected.Count == 0) return [];
 
-        var category = affected[0].Category;
-        return await ReQuantizeAssetsAsync(affected, category, newDitherMode, newStretchMode, "Re-quantizing selected...", "in the selection");
+        return await ReQuantizeAssetsAsync(affected, newDitherMode, newStretchMode, "Re-quantizing selected...", "in the selection");
     }
 
-    private async Task<List<Guid>> ReQuantizeAssetsAsync(List<GraphicsAsset> affected, AssetCategory category, DitherMode newDitherMode, StretchMode newStretchMode, string busyMessage, string scopeDescription)
+    /// <summary>Result of <see cref="ReQuantizeBatch"/>: what was replaced, what kept its old picture, what has no source image.</summary>
+    private sealed record ReQuantizeBatchResult(
+        List<(Guid OldId, GraphicsAsset New)> Replaced, List<(GraphicsAsset Asset, ImportFailureReason Reason)> Failed, List<string> MissingSource);
+
+    /// <summary>
+    /// In: assets, dither and stretch for each. Re-converts them from their source images; a failed one stays as it was.
+    /// Runs on a background thread, touches no UI: the caller updates the tree from the result.
+    /// </summary>
+    private ReQuantizeBatchResult ReQuantizeBatch(IReadOnlyList<GraphicsAsset> affected, Func<GraphicsAsset, DitherMode> ditherOf,
+        Func<GraphicsAsset, StretchMode> stretchOf, IProgress<BusyProgress> progress)
+    {
+        var result = new ReQuantizeBatchResult([], [], []);
+        var decodedBySourceId = new Dictionary<Guid, DecodedImage>();
+        var stretchBySource = new Dictionary<(Guid, StretchMode), LevelStretch>();
+
+        for (var i = 0; i < affected.Count; i++)
+        {
+            var asset = affected[i];
+            progress.Report(new BusyProgress($"Re-quantizing {asset.Name} ({i + 1}/{affected.Count})...", i + 1, affected.Count));
+
+            if (asset.SourceImageId is not { } sourceId ||
+                _project.SourceImages.FirstOrDefault(s => s.Id == sourceId) is not { } source)
+            {
+                result.MissingSource.Add(asset.Name);
+                continue;
+            }
+
+            if (!decodedBySourceId.TryGetValue(sourceId, out var decoded))
+                decodedBySourceId[sourceId] = decoded = _decoder.Decode(source.FilePath);
+
+            // Measured over the whole picture, so once per source and mode, not per asset.
+            var stretchMode = stretchOf(asset);
+            if (!stretchBySource.TryGetValue((sourceId, stretchMode), out var stretch))
+                stretchBySource[(sourceId, stretchMode)] = stretch = LevelStretch.Measure(decoded.Rgba32, stretchMode);
+
+            var cellRgba = BuildCellRgba(decoded, asset);
+            var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
+
+            // Frees this asset's OWN colours before attempting the replacement, otherwise an asset that
+            // already uses most of a tight flat palette would be blocked by its own discarded colours.
+            // All-or-nothing per asset: a failure restores it and every sibling the compaction touched.
+            var import = _project.ReplaceFlatPaletteAsset(asset, () =>
+                AssetImporter.Import(_project, cellSource, cellRgba, asset.Category, asset.FolderPath, ditherOf(asset), null, asset.SourceOffsetX, asset.SourceOffsetY, replacingAssetId: asset.Id,
+                    sourceCropWidth: asset.SourceCropWidth, sourceCropHeight: asset.SourceCropHeight, priority: asset.IsPriority,
+                    stretch: stretch));
+            if (!import.Success)
+            {
+                result.Failed.Add((asset, import.Reason));
+                continue;
+            }
+
+            import.Asset!.Name = asset.Name;
+            import.Asset.SortIndex = asset.SortIndex; // keep its original export/tile-index position
+            import.Asset.IsLocked = asset.IsLocked;   // IsPriority is already carried by the import's `priority:` arg above
+            import.Asset.IsMapRepresentative = asset.IsMapRepresentative;
+            import.Asset.SourceTurn = asset.SourceTurn;
+            result.Replaced.Add((asset.Id, import.Asset));
+        }
+
+        // ReplaceFlatPaletteAsset doesn't drop bank slots left without users, so do it once after the batch.
+        foreach (var category in result.Replaced.Select(r => r.New.Category).Distinct().Where(c => c.UsesPaletteBank()))
+            _project.CompactPaletteBank(category);
+
+        return result;
+    }
+
+    private async Task<List<Guid>> ReQuantizeAssetsAsync(List<GraphicsAsset> affected, DitherMode newDitherMode, StretchMode newStretchMode, string busyMessage, string scopeDescription)
     {
         var overflowedIds = new List<Guid>();
         await RunBusyAsync(busyMessage, async progress =>
         {
-            var succeeded = 0;
-            var overflowed = new List<string>();
-            var missingSource = new List<string>();
-            var replaced = new List<(Guid OldId, GraphicsAsset New)>();
-
-            await Task.Run(() =>
-            {
-                var decodedBySourceId = new Dictionary<Guid, DecodedImage>();
-                var stretchBySourceId = new Dictionary<Guid, LevelStretch>();
-
-                for (var i = 0; i < affected.Count; i++)
-                {
-                    var asset = affected[i];
-                    progress.Report(new BusyProgress($"Re-quantizing {asset.Name} ({i + 1}/{affected.Count})...", i + 1, affected.Count));
-
-                    if (asset.SourceImageId is not { } sourceId ||
-                        _project.SourceImages.FirstOrDefault(s => s.Id == sourceId) is not { } source)
-                    {
-                        missingSource.Add(asset.Name);
-                        continue;
-                    }
-
-                    if (!decodedBySourceId.TryGetValue(sourceId, out var decoded))
-                    {
-                        decoded = _decoder.Decode(source.FilePath);
-                        decodedBySourceId[sourceId] = decoded;
-                        stretchBySourceId[sourceId] = LevelStretch.Measure(decoded.Rgba32, newStretchMode);
-                    }
-
-                    var cellRgba = BuildCellRgba(decoded, asset);
-                    var cellSource = new SourceImage { Id = source.Id, FileName = asset.Name, FilePath = source.FilePath, Width = asset.Width, Height = asset.Height };
-
-                    // Frees this asset's OWN colours before attempting the replacement — otherwise an
-                    // asset that already uses most/all of a tight flat palette (Layer2_640x256x4's 16
-                    // colours especially) would be spuriously blocked by its own about-to-be-discarded
-                    // colours. All-or-nothing per asset: a failed replacement restores everything for
-                    // THIS asset (and any sibling the compaction touched) exactly as it was.
-                    var result = _project.ReplaceFlatPaletteAsset(asset, () =>
-                        AssetImporter.Import(_project, cellSource, cellRgba, asset.Category, asset.FolderPath, newDitherMode, null, asset.SourceOffsetX, asset.SourceOffsetY, replacingAssetId: asset.Id,
-                            sourceCropWidth: asset.SourceCropWidth, sourceCropHeight: asset.SourceCropHeight, priority: asset.IsPriority,
-                            stretch: stretchBySourceId[sourceId]));
-                    if (result.Success)
-                    {
-                        result.Asset!.Name = asset.Name;
-                        result.Asset.SortIndex = asset.SortIndex; // re-quantize replaces the asset object; keep its original export/tile-index position
-                        result.Asset.IsLocked = asset.IsLocked;   // ...and lock state (IsPriority already carried by the import's `priority:` arg above)
-                        result.Asset.IsMapRepresentative = asset.IsMapRepresentative;
-                        result.Asset.SourceTurn = asset.SourceTurn;
-                        replaced.Add((asset.Id, result.Asset));
-                        succeeded++;
-                    }
-                    else if (result.Reason is ImportFailureReason.PaletteOverflow or ImportFailureReason.FlatPaletteFull)
-                    {
-                        overflowed.Add(asset.Name);
-                        overflowedIds.Add(asset.Id);
-                    }
-                }
-
-                // Bank categories aren't compacted by ReplaceFlatPaletteAsset (only flat folder
-                // palettes are) — a re-quantized asset may have landed in a different/new slot,
-                // leaving its old one orphaned, so compact the bank once after the whole batch.
-                if (replaced.Count > 0 && category.UsesPaletteBank())
-                {
-                    _project.CompactPaletteBank(category);
-                }
-            });
+            var batch = await Task.Run(() => ReQuantizeBatch(affected, _ => newDitherMode, _ => newStretchMode, progress));
+            var replaced = batch.Replaced;
+            var succeeded = replaced.Count;
+            var missingSource = batch.MissingSource;
+            var overflowedAssets = batch.Failed.Where(f => f.Reason is ImportFailureReason.PaletteOverflow or ImportFailureReason.FlatPaletteFull).Select(f => f.Asset).ToList();
+            var overflowed = overflowedAssets.Select(a => a.Name).ToList();
+            overflowedIds.AddRange(overflowedAssets.Select(a => a.Id));
 
             foreach (var (oldId, newAsset) in replaced) Tree.ReplaceAssetNode(oldId, newAsset, _project);
 
@@ -2124,7 +2131,7 @@ public partial class MainViewModel : ObservableObject
     /// otherwise swaps the picture in and re-quantizes every asset made from it with its own dither/stretch.
     /// Out: the asset list is updated; assets whose new colours don't fit keep their old pixels and are named.
     /// </summary>
-    public void ReloadSourceImage(Guid sourceImageId)
+    public async Task ReloadSourceImageAsync(Guid sourceImageId)
     {
         var index = _project.SourceImages.FindIndex(s => s.Id == sourceImageId);
         if (index < 0) return;
@@ -2149,19 +2156,59 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
+        await SwapSourceFileAsync(index, path, isReplace: false);
+    }
+
+    /// <summary>
+    /// Source Images "Replace image...". In: a source image id. Asks for another file, warns when its size differs,
+    /// then swaps it in like a reload; the row takes the new file's name and "Reload from disk" follows the new file.
+    /// </summary>
+    public async Task ReplaceSourceImageAsync(Guid sourceImageId)
+    {
+        var index = _project.SourceImages.FindIndex(s => s.Id == sourceImageId);
+        if (index < 0) return;
+
+        var settings = AppSettingsStore.Load();
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = $"Replace \"{_project.SourceImages[index].FileName}\" with",
+            Filter = "Images (*.png;*.bmp;*.jpg;*.jpeg)|*.png;*.bmp;*.jpg;*.jpeg",
+            InitialDirectory = settings.LastImportDirectory ?? ""
+        };
+        if (dialog.ShowDialog() != true) return;
+        settings.LastImportDirectory = Path.GetDirectoryName(dialog.FileName);
+        AppSettingsStore.Save(settings);
+
+        await SwapSourceFileAsync(index, dialog.FileName, isReplace: true);
+    }
+
+    /// <summary>
+    /// In: index of a source image, the file to read, isReplace true for "Replace image..." (size warning, new name).
+    /// Swaps the picture in and re-quantizes every asset made from it. Nothing changes on an error or a "No".
+    /// </summary>
+    private async Task SwapSourceFileAsync(int index, string path, bool isReplace)
+    {
+        var source = _project.SourceImages[index];
+        var sourceImageId = source.Id;
+        var title = isReplace ? "Replace image" : "Reload from disk";
+        var verb = isReplace ? "replace" : "reload";
+
         // Snapshot copy: the project keeps exactly this version until the next reload, like an import.
         var copyDir = Path.Combine(Path.GetTempPath(), "ZxNextGraphicsConverter", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(copyDir);
         var copyPath = Path.Combine(copyDir, Path.GetFileName(path));
-        DecodedImage decoded;
+        DecodedImage decoded = null!;
         try
         {
-            File.Copy(path, copyPath, overwrite: true);
-            decoded = _decoder.Decode(copyPath);
+            await RunBusyAsync($"Reading {Path.GetFileName(path)}...", async _ => decoded = await Task.Run(() =>
+            {
+                Directory.CreateDirectory(copyDir);
+                File.Copy(path, copyPath, overwrite: true);
+                return _decoder.Decode(copyPath);
+            }));
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Can't reload \"{source.FileName}\": {ex.Message}", "Reload from disk", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Can't {verb} \"{source.FileName}\": {ex.Message}", title, MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
@@ -2174,38 +2221,48 @@ public partial class MainViewModel : ObservableObject
         if (outside.Count > 0)
         {
             ScrollableMessageWindow.Show(
-                $"Can't reload \"{source.FileName}\": the file on disk is {decoded.Width}x{decoded.Height}, and these assets were cut from outside it:\n{string.Join(", ", outside)}\n\nNothing was changed.",
-                "Reload from disk", MessageBoxButton.OK, MessageBoxImage.Error);
+                $"Can't {verb} \"{source.FileName}\": the {(isReplace ? "new picture" : "file on disk")} is {decoded.Width}x{decoded.Height}, and these assets were cut from outside it:\n{string.Join(", ", outside)}\n\nNothing was changed.",
+                title, MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
+
+        if (isReplace && (decoded.Width != source.Width || decoded.Height != source.Height) &&
+            MessageBox.Show(
+                $"The sizes are different.\n\n\"{source.FileName}\": {source.Width}x{source.Height}\n\"{Path.GetFileName(path)}\": {decoded.Width}x{decoded.Height}\n\n" +
+                $"{affected.Count} asset(s) made from it will be cut from the same positions, counted from the top-left corner. Replace anyway?",
+                title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
 
         var reloaded = new SourceImage
         {
             Id = source.Id,
-            FileName = source.FileName,
+            FileName = isReplace ? Path.GetFileNameWithoutExtension(path) : source.FileName,
             FilePath = copyPath,
             Width = decoded.Width,
             Height = decoded.Height,
             OriginalPath = Path.GetFullPath(path)
         };
+        var wasPreviewed = _previewedSourceId == sourceImageId; // OnSelectionChanged below forgets it
         _project.SourceImages[index] = reloaded;
         SourceImages.ReplaceModel(reloaded, decoded.Rgba32);
 
         var failed = new List<string>();
-        foreach (var asset in affected)
+        await RunBusyAsync($"{title}...", async progress =>
         {
-            var outcome = ReQuantizeAsset(asset.Id, asset.DitherMode, asset.StretchMode, null, decoded);
-            if (!outcome.Success) failed.Add(asset.Name);
-        }
+            var batch = await Task.Run(() => ReQuantizeBatch(affected, a => a.DitherMode, a => a.StretchMode, progress));
+            failed.AddRange(batch.Failed.Select(f => f.Asset.Name));
+            foreach (var (oldId, newAsset) in batch.Replaced) Tree.ReplaceAssetNode(oldId, newAsset, _project);
+        });
 
         _undoStack.Clear();
         OnSelectionChanged();
-        if (_previewedSourceId == sourceImageId && SourceImages.Images.FirstOrDefault(i => i.Model.Id == sourceImageId) is { } row) ShowSourceImagePreview(row);
+        if (wasPreviewed && SourceImages.Images.FirstOrDefault(i => i.Model.Id == sourceImageId) is { } row) ShowSourceImagePreview(row);
         HasUnsavedChanges = true;
 
+        var done = isReplace ? $"Replaced \"{source.FileName}\" with \"{reloaded.FileName}\"" : $"Reloaded \"{source.FileName}\" from disk";
         PixelEditor.StatusText = failed.Count == 0
-            ? $"Reloaded \"{source.FileName}\" from disk: {affected.Count} asset(s) re-quantized."
-            : $"Reloaded \"{source.FileName}\" from disk: {affected.Count - failed.Count} asset(s) re-quantized; {failed.Count} kept their old picture (colours don't fit): {string.Join(", ", failed)}.";
+            ? $"{done}: {affected.Count} asset(s) re-quantized."
+            : $"{done}: {affected.Count - failed.Count} asset(s) re-quantized; {failed.Count} kept their old picture (colours don't fit): {string.Join(", ", failed)}.";
     }
 
     /// <summary>Called (from code-behind, which owns the picker dialog) after the user confirms a new colour for a palette slot in the Next-colour picker — a single, deliberate, infrequent action (not a live-drag callback), never called more than once per dialog confirm. Mutates the shared palette object in place, so re-renders every tile/sprite using it right away, both the big preview and every one of their tree thumbnails (see RefreshThumbnailsSharingPalette) — cheap even for a full 256-asset category (each render is a handful of pixels), so this stays synchronous rather than needing a background pass.</summary>

@@ -246,6 +246,7 @@ public class ProjectState
         var usedColors = new List<NextColor>();
         var seenColors = new HashSet<NextColor>();
         var needsTransparency = false;
+        var seenIndex = new bool[oldPalette.Slots.Count]; // each index is looked up once, not once per pixel
 
         foreach (var asset in assetsInFolder)
         {
@@ -254,6 +255,8 @@ public class ProjectState
                 for (var x = 0; x < asset.Width; x++)
                 {
                     var index = AssetPixelEditor.GetPixelIndex(asset, x, y);
+                    if (seenIndex[index]) continue;
+                    seenIndex[index] = true;
                     if (oldPalette.TransparentIndex >= 0 && index == oldPalette.TransparentIndex)
                     {
                         needsTransparency = true;
@@ -273,17 +276,22 @@ public class ProjectState
         var newIndexOf = new Dictionary<NextColor, int>();
         foreach (var color in usedColors) newIndexOf[color] = newPalette.TryAdd(color);
 
+        var remap = new int[oldPalette.Slots.Count];
+        for (var i = 0; i < remap.Length; i++)
+        {
+            if (!seenIndex[i]) continue;
+            remap[i] = oldPalette.TransparentIndex >= 0 && i == oldPalette.TransparentIndex
+                ? newPalette.TransparentIndex
+                : newIndexOf[oldPalette.Slots[i]!.Value];
+        }
+
         foreach (var asset in assetsInFolder)
         {
             for (var y = 0; y < asset.Height; y++)
             {
                 for (var x = 0; x < asset.Width; x++)
                 {
-                    var oldIndex = AssetPixelEditor.GetPixelIndex(asset, x, y);
-                    var newIndex = oldPalette.TransparentIndex >= 0 && oldIndex == oldPalette.TransparentIndex
-                        ? newPalette.TransparentIndex
-                        : newIndexOf[oldPalette.Slots[oldIndex]!.Value];
-                    AssetPixelEditor.SetPixelIndex(asset, x, y, newIndex);
+                    AssetPixelEditor.SetPixelIndex(asset, x, y, remap[AssetPixelEditor.GetPixelIndex(asset, x, y)]);
                 }
             }
         }

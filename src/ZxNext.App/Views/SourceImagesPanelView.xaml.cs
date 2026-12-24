@@ -84,6 +84,13 @@ public partial class SourceImagesPanelView : UserControl
         if (DataContext is SourceImagesPanelViewModel vm) vm.RequestReloadImage(svm.Model.Id);
     }
 
+    /// <summary>Right-click "Replace image...": in: the row's menu item; asks the panel to put another file in its place.</summary>
+    private void ReplaceSourceImage_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: SourceImageViewModel svm }) return;
+        if (DataContext is SourceImagesPanelViewModel vm) vm.RequestReplaceImage(svm.Model.Id);
+    }
+
     /// <summary>
     /// Walks up from a mouse event's OriginalSource looking for the item's DataContext. OriginalSource can land
     /// on a <see cref="System.Windows.Documents.Run"/> (or other Inline) when the click hits rendered text

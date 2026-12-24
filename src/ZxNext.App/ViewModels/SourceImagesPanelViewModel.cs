@@ -40,6 +40,11 @@ public partial class SourceImagesPanelViewModel : ObservableObject
 
     public void RequestReloadImage(Guid sourceImageId) => ReloadImageRequested?.Invoke(sourceImageId);
 
+    /// <summary>Raised from a row's right-click "Replace image...".</summary>
+    public event Action<Guid>? ReplaceImageRequested;
+
+    public void RequestReplaceImage(Guid sourceImageId) => ReplaceImageRequested?.Invoke(sourceImageId);
+
     /// <summary>In: a reloaded source image (same id) and its pixels. Swaps the row in place, keeping its position.</summary>
     public void ReplaceModel(SourceImage model, byte[] rgba32)
     {

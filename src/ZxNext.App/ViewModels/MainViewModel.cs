@@ -179,7 +179,7 @@ public partial class MainViewModel : ObservableObject
     {
         if (added.Count == 0 && removed.Count == 0) return;
         foreach (var id in removed) Tree.RemoveAssetNode(id, _project);
-        foreach (var tile in added.Where(t => _project.Assets.Contains(t))) Tree.AddAssetNode(tile, _project);
+        Tree.AddAssetNodes(added.Where(t => _project.Assets.Contains(t)).ToList(), _project);
         Tree.ClearMultiSelection();
         _undoStack.Clear();
         OnSelectionChanged();
@@ -373,7 +373,7 @@ public partial class MainViewModel : ObservableObject
             // The tree's display order is plain insertion order, not SortIndex (see AddAssetNode's own
             // doc comment) — the transparent asset needs to go in at the front of its folder explicitly,
             // or the SortIndex change above would be invisible in the tree despite being real for export.
-            foreach (var asset in imported) Tree.AddAssetNode(asset, _project, insertAtFront: asset.Id == transparentAssetId);
+            Tree.AddAssetNodes(imported, _project, atFrontId: transparentAssetId);
             SyncReservedBlankAssetNodes(); // the category's reserved blank tile may have been auto-created mid-slice (first cell in) and never got a node of its own above
 
             if (imported.Count > 0) HasUnsavedChanges = true;
@@ -405,7 +405,7 @@ public partial class MainViewModel : ObservableObject
                     if (f % reportStep == 0) progress.Report(new BusyProgress($"Slicing {source.Model.FileName}: frame {f + 1}/{frames.Count}...", f + 1, frames.Count));
                 }));
 
-            foreach (var asset in result.Imported) Tree.AddAssetNode(asset, _project);
+            Tree.AddAssetNodes(result.Imported, _project);
             SyncReservedBlankAssetNodes();
             if (result.Frames > 0) HasUnsavedChanges = true;
             OnSelectionChanged();
@@ -557,7 +557,7 @@ public partial class MainViewModel : ObservableObject
                 }
             });
 
-            foreach (var asset in newlyImported) Tree.AddAssetNode(asset, _project);
+            Tree.AddAssetNodes(newlyImported, _project);
             SyncReservedBlankAssetNodes();
 
             if (newlyImported.Count > 0 || metatilesCreated > 0) HasUnsavedChanges = true;
@@ -834,7 +834,7 @@ public partial class MainViewModel : ObservableObject
 
         foreach (var id in result.Removed) Tree.RemoveAssetNode(id, _project);
         foreach (var asset in result.Replaced) Tree.ReplaceAssetNode(asset.Id, asset, _project);
-        foreach (var asset in result.Created) Tree.AddAssetNode(asset, _project);
+        Tree.AddAssetNodes(result.Created, _project);
         Tree.ClearMultiSelection();
         _undoStack.Clear();
         OnSelectionChanged();
@@ -2631,10 +2631,7 @@ public partial class MainViewModel : ObservableObject
         // reordered after a save/reload — Reorder only ever touches SortIndex, never _project.Assets'
         // own list order (see AssetReorderService's own doc comment), and AddAssetNode always just
         // appends to whichever folder it resolves to, in whatever order it's called.
-        foreach (var asset in _project.Assets.OrderBy(a => a.Category).ThenBy(a => a.SortIndex))
-        {
-            Tree.AddAssetNode(asset, _project);
-        }
+        Tree.AddAssetNodes(_project.Assets.OrderBy(a => a.Category).ThenBy(a => a.SortIndex).ToList(), _project);
     }
 
     /// <summary>Id of the source image the viewer currently shows (see <see cref="ShowSourceImagePreview"/>), null while it shows the selected asset.</summary>
@@ -2734,11 +2731,20 @@ public partial class MainViewModel : ObservableObject
         var sources = _project.SourceImages.ToList();
         var decodedSources = await Task.Run(() =>
         {
-            var results = new List<DecodedImage>(sources.Count);
-            for (var i = 0; i < sources.Count; i++)
+            var results = new DecodedImage[sources.Count];
+            var done = 0;
+            try
             {
-                progress.Report(new BusyProgress($"Decoding source image {i + 1}/{sources.Count}...", i + 1, sources.Count));
-                results.Add(_decoder.Decode(sources[i].FilePath));
+                Parallel.For(0, sources.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount - 1, 1, 4) }, i =>
+                {
+                    results[i] = _decoder.Decode(sources[i].FilePath);
+                    var count = Interlocked.Increment(ref done);
+                    progress.Report(new BusyProgress($"Decoding source image {count}/{sources.Count}...", count, sources.Count));
+                });
+            }
+            catch (AggregateException ex)
+            {
+                throw ex.InnerExceptions[0]; // the decoder's own error, as without Parallel
             }
             return results;
         });

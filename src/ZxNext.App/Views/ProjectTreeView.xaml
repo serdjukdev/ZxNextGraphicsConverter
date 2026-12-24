@@ -10,7 +10,6 @@
              mc:Ignorable="d">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
-        <local:TreeFilterVisibilityConverter x:Key="TreeFilterVis" />
 
         <!-- Padlock icon for asset rows: a filled body plus a stroked shackle whose shape (closed vs
              open) is swapped by a DataTrigger on TreeNodeViewModel.IsLocked. Drawn in a 16x16 box,
@@ -123,7 +122,8 @@
                     Command="{Binding CollapseAllCommand}" />
         </StackPanel>
         <views:FilterBox DockPanel.Dock="Top" Margin="4,0,4,2" Text="{Binding FilterText, Mode=TwoWay}" />
-        <TreeView x:Name="Tree" ItemsSource="{Binding Roots}"
+        <TreeView x:Name="Tree" ItemsSource="{Binding Rows}"
+              PreviewKeyDown="Tree_OnPreviewKeyDown"
               SelectedItemChanged="Tree_OnSelectedItemChanged"
               PreviewMouseLeftButtonDown="Tree_OnPreviewMouseLeftButtonDown"
               PreviewMouseLeftButtonUp="Tree_OnPreviewMouseLeftButtonUp"
@@ -131,6 +131,7 @@
               PreviewMouseRightButtonDown="Tree_OnPreviewMouseRightButtonDown"
               AllowDrop="True" DragOver="Tree_OnDragOver" Drop="Tree_OnDrop" DragLeave="Tree_OnDragLeave"
               ScrollViewer.HorizontalScrollBarVisibility="Auto"
+              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"
               BorderThickness="0">
         <TreeView.InputBindings>
             <KeyBinding Key="{x:Static local:Shortcuts.DeleteKey}" Command="{Binding DataContext.DeleteSelectedCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
@@ -149,21 +150,12 @@
                  parent). Leaf rows are flat with a faint zebra stripe (IsOddRow). -->
             <Style TargetType="TreeViewItem">
                 <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
-                <!-- Name filter: a leaf whose name doesn't contain the filter text is hidden; folders always stay. -->
-                <Setter Property="Visibility">
-                    <Setter.Value>
-                        <MultiBinding Converter="{StaticResource TreeFilterVis}">
-                            <Binding Path="Name" />
-                            <Binding Path="DataContext.FilterText" RelativeSource="{RelativeSource AncestorType=TreeView}" />
-                            <Binding Path="IsFolder" />
-                        </MultiBinding>
-                    </Setter.Value>
-                </Setter>
                 <Setter Property="Padding" Value="3,3" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="TreeViewItem">
-                            <StackPanel>
+                            <!-- No ItemsPresenter: the tree is a flat list of rows (ProjectTreeViewModel.Rows), a folder's content is the rows under it. -->
+                            <StackPanel Margin="{Binding Indent}">
                                 <Border x:Name="RowBorder" Background="{Binding RowFill}"
                                         BorderBrush="{Binding RowAccent}" BorderThickness="0"
                                         SnapsToDevicePixels="True">
@@ -208,15 +200,11 @@
                                         </Border>
                                     </Grid>
                                 </Border>
-                                <ItemsPresenter x:Name="ItemsHost" Margin="14,0,0,0" Visibility="Collapsed" />
                             </StackPanel>
                             <ControlTemplate.Triggers>
-                                <Trigger Property="IsExpanded" Value="True">
-                                    <Setter TargetName="ItemsHost" Property="Visibility" Value="Visible" />
-                                </Trigger>
-                                <Trigger Property="HasItems" Value="False">
+                                <DataTrigger Binding="{Binding Children.Count}" Value="0">
                                     <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
-                                </Trigger>
+                                </DataTrigger>
                                 <!-- Folder chip chrome. -->
                                 <DataTrigger Binding="{Binding IsChipRow}" Value="True">
                                     <Setter TargetName="RowBorder" Property="CornerRadius" Value="4" />
@@ -248,7 +236,7 @@
             </Style>
         </TreeView.ItemContainerStyle>
         <TreeView.ItemTemplate>
-            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+            <DataTemplate>
                 <!-- ContextMenu (and its Opening handler) sits on the row's ROOT StackPanel, not just the
                      TextBlock — a ContextMenu only opens when you right-click the exact element it's
                      assigned to (or one of ITS descendants), so attaching it to the text alone meant
@@ -415,7 +403,7 @@
                     <Border Height="2" VerticalAlignment="Bottom" Background="#FF3388FF" IsHitTestVisible="False"
                             Visibility="{Binding ShowDropIndicatorBelow, Converter={StaticResource BoolToVis}}" />
                 </Grid>
-            </HierarchicalDataTemplate>
+            </DataTemplate>
         </TreeView.ItemTemplate>
         </TreeView>
     </DockPanel>

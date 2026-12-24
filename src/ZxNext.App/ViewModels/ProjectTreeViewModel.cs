@@ -1,4 +1,6 @@
 ﻿using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZxNext.App.Rendering;
@@ -19,6 +21,16 @@ public partial class ProjectTreeViewModel : ObservableObject
     private readonly Dictionary<AssetCategory, TreeNodeViewModel> _categoryFolders = [];
 
     public ObservableCollection<TreeNodeViewModel> Roots { get; } = [];
+
+    /// <summary>
+    /// What the tree control shows: every visible node top to bottom as one flat list (rows are indented by
+    /// <see cref="TreeNodeViewModel.Indent"/>). Flat so that only the rows on screen are built: a nested TreeView
+    /// either builds all of them (seconds on a big project) or guesses the scroll length wrong.
+    /// Kept in step with the folders by <see cref="SyncRows"/>; never changed directly.
+    /// </summary>
+    public ObservableCollection<TreeNodeViewModel> Rows { get; } = [];
+
+    private int _rowsOnHold;
 
     [ObservableProperty]
     private TreeNodeViewModel? selectedNode;
@@ -48,14 +60,86 @@ public partial class ProjectTreeViewModel : ObservableObject
             WireFolder(folder);
             Roots.Add(folder);
         }
+        SyncRows();
     }
 
     public TreeNodeViewModel GetCategoryFolder(AssetCategory category) => _categoryFolders[category];
 
     /// <summary>Keeps a folder's leaf-row zebra striping correct through every add / remove / reorder / replace,
     /// from one subscription rather than a call at each mutation site.</summary>
-    private static void WireFolder(TreeNodeViewModel folder) =>
-        folder.Children.CollectionChanged += (_, _) => RestripeFolder(folder);
+    private void WireFolder(TreeNodeViewModel folder)
+    {
+        folder.PropertyChanged += OnNodeChanged;
+        folder.Children.CollectionChanged += (_, e) =>
+        {
+            RestripeFolder(folder);
+            if (e.Action != NotifyCollectionChangedAction.Move)
+            {
+                // Sub-folders are hooked by their own WireFolder.
+                foreach (var node in e.OldItems?.OfType<TreeNodeViewModel>().Where(n => !n.IsFolder) ?? []) node.PropertyChanged -= OnNodeChanged;
+                foreach (var node in e.NewItems?.OfType<TreeNodeViewModel>().Where(n => !n.IsFolder) ?? []) node.PropertyChanged += OnNodeChanged;
+            }
+            SyncRows();
+        };
+    }
+
+    private void OnNodeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TreeNodeViewModel.IsExpanded) ||
+            (e.PropertyName == nameof(TreeNodeViewModel.Name) && FilterText.Length > 0)) SyncRows();
+    }
+
+    /// <summary>In: a change of many nodes. Runs it and brings <see cref="Rows"/> up to date once at the end.</summary>
+    private void ChangeMany(Action change)
+    {
+        _rowsOnHold++;
+        try { change(); }
+        finally { _rowsOnHold--; }
+        SyncRows();
+    }
+
+    /// <summary>Brings <see cref="Rows"/> in line with the folders, their expand state and the filter, touching only the rows that differ.</summary>
+    private void SyncRows()
+    {
+        if (_rowsOnHold > 0) return;
+
+        var text = FilterText.Trim();
+        var wanted = new List<TreeNodeViewModel>();
+        foreach (var root in Roots) AddWithChildren(root);
+
+        var start = 0;
+        while (start < Rows.Count && start < wanted.Count && ReferenceEquals(Rows[start], wanted[start])) start++;
+        var tail = 0;
+        while (tail < Rows.Count - start && tail < wanted.Count - start && ReferenceEquals(Rows[^(tail + 1)], wanted[^(tail + 1)])) tail++;
+
+        var oldEnd = Rows.Count - tail;
+        var newEnd = wanted.Count - tail;
+
+        // One row dragged up or down: a real Move keeps its control, and with it the focus and the scroll position.
+        if (oldEnd == newEnd && oldEnd - start > 1)
+        {
+            if (ReferenceEquals(Rows[start], wanted[newEnd - 1]) && SameRun(start + 1, start)) { Rows.Move(start, newEnd - 1); return; }
+            if (ReferenceEquals(Rows[oldEnd - 1], wanted[start]) && SameRun(start, start + 1)) { Rows.Move(oldEnd - 1, start); return; }
+        }
+
+        for (var i = oldEnd - 1; i >= start; i--) Rows.RemoveAt(i);
+        for (var i = start; i < newEnd; i++) Rows.Insert(i, wanted[i]);
+
+        void AddWithChildren(TreeNodeViewModel node)
+        {
+            wanted.Add(node);
+            if (!node.IsFolder || !node.IsExpanded) return;
+            foreach (var child in node.Children)
+                if (child.IsFolder || text.Length == 0 || child.Name.Contains(text, StringComparison.OrdinalIgnoreCase)) AddWithChildren(child);
+        }
+
+        bool SameRun(int rowsFrom, int wantedFrom)
+        {
+            for (var i = 0; i < oldEnd - start - 1; i++)
+                if (!ReferenceEquals(Rows[rowsFrom + i], wanted[wantedFrom + i])) return false;
+            return true;
+        }
+    }
 
     private static void RestripeFolder(TreeNodeViewModel folder)
     {
@@ -68,18 +152,21 @@ public partial class ProjectTreeViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ExpandAll() => SetAllExpanded(true);
+    private void ExpandAll() => ChangeMany(() => SetAllExpanded(true));
 
     [RelayCommand]
-    private void CollapseAll() => SetAllExpanded(false);
+    private void CollapseAll() => ChangeMany(() => SetAllExpanded(false));
 
-    /// <summary>Name filter from the box above the tree: leaves whose name doesn't contain it are hidden (see TreeFilterVisibilityConverter). Typing one opens every folder so the matches show.</summary>
+    /// <summary>Name filter from the box above the tree: leaves whose name doesn't contain it are hidden (see SyncRows). Typing one opens every folder so the matches show.</summary>
     [ObservableProperty]
     private string filterText = "";
 
     partial void OnFilterTextChanged(string value)
     {
-        if (!string.IsNullOrWhiteSpace(value)) SetAllExpanded(true);
+        ChangeMany(() =>
+        {
+            if (!string.IsNullOrWhiteSpace(value)) SetAllExpanded(true);
+        });
     }
 
     private void SetAllExpanded(bool expanded)
@@ -94,7 +181,10 @@ public partial class ProjectTreeViewModel : ObservableObject
     /// <summary>Clears every category folder's children — sub-folders and all — (used when opening a different project or starting a new one).</summary>
     public void Reset()
     {
-        foreach (var folder in Roots) folder.Children.Clear();
+        ChangeMany(() =>
+        {
+            foreach (var folder in Roots) folder.Children.Clear();
+        });
         SelectedNode = null;
     }
 
@@ -143,6 +233,22 @@ public partial class ProjectTreeViewModel : ObservableObject
     /// <summary>Tree display order is plain insertion order, NOT SortIndex — a caller that just gave this asset a lower SortIndex than its siblings (e.g. moving a transparent tile to export index 0) needs <paramref name="insertAtFront"/> to actually show that, otherwise it silently lands at the end like any other new node.</summary>
     public void AddAssetNode(GraphicsAsset asset, ProjectState project, bool insertAtFront = false)
     {
+        InsertAssetNode(asset, project, insertAtFront);
+        RefreshExportIndices(asset.Category, project);
+    }
+
+    /// <summary>Same for many assets, in the given order: the "[N]" numbers are worked out once at the end. In: atFrontId = the one asset to put first in its folder, if any.</summary>
+    public void AddAssetNodes(IReadOnlyCollection<GraphicsAsset> assets, ProjectState project, Guid? atFrontId = null)
+    {
+        ChangeMany(() =>
+        {
+            foreach (var asset in assets) InsertAssetNode(asset, project, insertAtFront: asset.Id == atFrontId);
+        });
+        foreach (var category in assets.Select(a => a.Category).Distinct().ToList()) RefreshExportIndices(category, project);
+    }
+
+    private void InsertAssetNode(GraphicsAsset asset, ProjectState project, bool insertAtFront)
+    {
         var folder = FindFolderNode(asset.FolderPath) ?? _categoryFolders[asset.Category];
         var node = new TreeNodeViewModel(asset.Name, isFolder: false)
         {
@@ -157,7 +263,6 @@ public partial class ProjectTreeViewModel : ObservableObject
         };
         if (insertAtFront) folder.Children.Insert(0, node);
         else folder.Children.Add(node);
-        RefreshExportIndices(asset.Category, project);
     }
 
     /// <summary>Removes a leaf node by asset id from whichever category folder (or its sub-folder) holds it (no-op if not found).</summary>
@@ -189,19 +294,26 @@ public partial class ProjectTreeViewModel : ObservableObject
     {
         foreach (var folder in AllFolders().Where(f => f.Category == category))
         {
-            var folderAssets = project.Assets
-                .Where(a => a.Category == category && a.FolderPath == folder.FolderPath)
-                .OrderBy(a => a.SortIndex)
-                .ToList();
+            var positionOf = new Dictionary<Guid, int>();
+            foreach (var asset in project.Assets.Where(a => a.Category == category && a.FolderPath == folder.FolderPath).OrderBy(a => a.SortIndex))
+                positionOf.TryAdd(asset.Id, positionOf.Count);
 
             foreach (var node in folder.Children)
             {
                 if (node.AssetId is not { } id) continue;
-                var pos = folderAssets.FindIndex(a => a.Id == id);
-                node.IndexLabel = pos < 0 ? null : $"[{pos}]";
+                node.IndexLabel = positionOf.TryGetValue(id, out var pos) ? $"[{pos}]" : null;
             }
         }
     }
+
+    /// <summary>In: a node. Out: the folder that holds it now; null for a category root or a removed node.</summary>
+    public TreeNodeViewModel? ParentOf(TreeNodeViewModel node) => AllFolders().FirstOrDefault(f => f.Children.Contains(node));
+
+    /// <summary>In: a node, removed or not. Out: the folder it is or was in.</summary>
+    public TreeNodeViewModel? FolderOf(TreeNodeViewModel node) =>
+        ParentOf(node) ?? (node.IsFolder
+            ? Roots.FirstOrDefault(r => r != node && r.Category == node.Category)
+            : AllFolders().FirstOrDefault(f => f.FolderPath == node.FolderPath));
 
     public TreeNodeViewModel? FindLeafNode(Guid assetId) =>
         AllFolders().SelectMany(f => f.Children).FirstOrDefault(c => c.AssetId == assetId);

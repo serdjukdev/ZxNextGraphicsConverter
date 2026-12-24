@@ -162,25 +162,47 @@ public partial class ProjectTreeView : UserControl
         }));
     }
 
-    /// <summary>Locates the realized TreeViewItem container for a node up to two levels deep (root category folder, or one of its sub-folders' leaves) — matches this tree's actual max nesting.</summary>
+    /// <summary>In: a node. Out: its row, scrolled into view and built first if needed (only the rows on screen exist); null when the row isn't shown (collapsed folder, filter).</summary>
     private TreeViewItem? FindContainer(TreeNodeViewModel node)
     {
-        foreach (var rootItem in Tree.Items)
+        Tree.UpdateLayout();
+        if (Tree.ItemContainerGenerator.ContainerFromItem(node) is TreeViewItem built) return built;
+
+        var index = Tree.Items.IndexOf(node);
+        if (index < 0 || FindVisualChild<VirtualizingPanel>(Tree) is not { } panel) return null;
+        panel.BringIndexIntoViewPublic(index);
+        Tree.UpdateLayout();
+        return Tree.ItemContainerGenerator.ContainerFromItem(node) as TreeViewItem;
+    }
+
+    /// <summary>
+    /// Left/Right (and +/-) on a row, which TreeView only does for nested items: Right opens a folder or steps into it,
+    /// Left closes it or goes to the parent folder.
+    /// </summary>
+    private void Tree_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None || DataContext is not ProjectTreeViewModel vm) return;
+        if (e.OriginalSource is not TreeViewItem { DataContext: TreeNodeViewModel node }) return;
+
+        var canOpen = node.IsFolder && node.Children.Count > 0;
+        switch (e.Key)
         {
-            if (Tree.ItemContainerGenerator.ContainerFromItem(rootItem) is not TreeViewItem rootTvi) continue;
-            if (ReferenceEquals(rootItem, node)) return rootTvi;
-
-            rootTvi.UpdateLayout();
-            if (rootTvi.ItemContainerGenerator.ContainerFromItem(node) is TreeViewItem directChildTvi) return directChildTvi;
-
-            foreach (var child in ((TreeNodeViewModel)rootItem).Children)
-            {
-                if (rootTvi.ItemContainerGenerator.ContainerFromItem(child) is not TreeViewItem childFolderTvi) continue;
-                childFolderTvi.UpdateLayout();
-                if (childFolderTvi.ItemContainerGenerator.ContainerFromItem(node) is TreeViewItem grandchildTvi) return grandchildTvi;
-            }
+            case Key.Right or Key.Add when canOpen && !node.IsExpanded:
+                node.IsExpanded = true;
+                break;
+            case Key.Right when canOpen && vm.Rows.IndexOf(node) + 1 is var next && next < vm.Rows.Count:
+                FindContainer(vm.Rows[next])?.Focus();
+                break;
+            case Key.Left or Key.Subtract when canOpen && node.IsExpanded:
+                node.IsExpanded = false;
+                break;
+            case Key.Left when vm.ParentOf(node) is { } parent:
+                FindContainer(parent)?.Focus();
+                break;
+            default:
+                return;
         }
-        return null;
+        e.Handled = true;
     }
 
     /// <summary>
@@ -199,8 +221,35 @@ public partial class ProjectTreeView : UserControl
     {
         if (_suppressNativeSelectionSync) return; // just an echo of our own Focus() call below — we already handled this click ourselves
         if (DataContext is not ProjectTreeViewModel vm) return;
-        if (e.NewValue is TreeNodeViewModel node) SelectSingle(vm, node);
-        else vm.SelectedNode = null;
+        // The selected row went away: TreeView then picks the very first row by itself, which is never what is wanted.
+        if (e.OldValue is TreeNodeViewModel old && !vm.Rows.Contains(old)) OnSelectedRowGone(vm, old);
+        else if (e.NewValue is TreeNodeViewModel node) SelectSingle(vm, node);
+        else if (e.OldValue is null) vm.SelectedNode = null; // otherwise the row is only scrolled out of view
+    }
+
+    /// <summary>In: a selected node whose row disappeared. Hidden by the name filter: it stays selected. Folder closed or row deleted: its folder takes over, without scrolling.</summary>
+    private void OnSelectedRowGone(ProjectTreeViewModel vm, TreeNodeViewModel gone)
+    {
+        var folder = vm.FolderOf(gone);
+        while (folder is not null && !vm.Rows.Contains(folder)) folder = vm.ParentOf(folder);
+        if (folder is null)
+        {
+            vm.SelectedNode = null;
+            return;
+        }
+        if (folder.IsExpanded && folder.Children.Contains(gone)) return;
+
+        SelectSingle(vm, folder);
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!ReferenceEquals(vm.SelectedNode, folder)) return;
+            if (Keyboard.FocusedElement is not (null or Window) && !Tree.IsKeyboardFocusWithin) return;
+            if (Tree.ItemContainerGenerator.ContainerFromItem(folder) is not TreeViewItem row) return;
+
+            _suppressNativeSelectionSync = true;
+            try { row.Focus(); }
+            finally { _suppressNativeSelectionSync = false; }
+        }));
     }
 
     /// <summary>

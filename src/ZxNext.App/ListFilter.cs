@@ -56,21 +56,3 @@ public static class ListFilter
         item?.GetType().GetProperty("Name", BindingFlags.Public | BindingFlags.Instance)?.GetValue(item) is string name
         && name.Contains(text, StringComparison.OrdinalIgnoreCase);
 }
-
-/// <summary>
-/// Project Tree row visibility while filtering. In: [0] the row's Name, [1] the filter text, [2] IsFolder.
-/// Out: Visible for folders (they stay, so matches keep their place) and for leaves whose name contains the text.
-/// </summary>
-public class TreeFilterVisibilityConverter : IMultiValueConverter
-{
-    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-    {
-        var name = values.Length > 0 ? values[0] as string : null;
-        var text = (values.Length > 1 ? values[1] as string : null)?.Trim() ?? "";
-        var isFolder = values.Length > 2 && values[2] is true;
-        if (isFolder || text.Length == 0) return Visibility.Visible;
-        return name is not null && name.Contains(text, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
-}

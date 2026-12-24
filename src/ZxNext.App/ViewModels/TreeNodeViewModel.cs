@@ -42,7 +42,16 @@ public partial class TreeNodeViewModel : ObservableObject
     public AssetCategory? Category { get; init; }
 
     /// <summary>Settable so an asset leaf can be reparented into another folder in place (see <c>ProjectTreeViewModel.MoveAssetToFolder</c>) without tearing its tree container down.</summary>
-    public string? FolderPath { get; set; }
+    public string? FolderPath
+    {
+        get => _folderPath;
+        set { if (SetProperty(ref _folderPath, value)) OnPropertyChanged(nameof(Indent)); }
+    }
+    private string? _folderPath;
+
+    /// <summary>Left indent of the row in the flat tree list: 14 px per level (category root, its content, a sub-folder's content).</summary>
+    public System.Windows.Thickness Indent =>
+        new(IsCategoryRoot ? 0 : IsFolder || FolderPath == Category?.ToFolderPath() ? 14 : 28, 0, 0, 0);
 
     /// <summary>True only for the four fixed root category folders (not for user-created sub-folders) — used to decide where the "add sub-folder" button appears.</summary>
     public bool IsCategoryRoot { get; init; }

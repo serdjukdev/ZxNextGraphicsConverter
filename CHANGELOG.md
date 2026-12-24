@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: the selected map in the Map Editor's list is a solid blue card with a white name, so it is easy to spot among many maps.
+
 - Changed: a project opens much faster. The Project Tree built every row at once, which took seconds on a project with hundreds of tiles; now it builds only the rows on screen. Source images are read several at a time in the background. Importing a sliced atlas fills the tree faster too.
 
 - Changed: the Export window opens much faster on a project with many maps, and pressing Export no longer repeats the long wait: tile numbers are worked out once per export instead of for every metatile cell of every map. The preparation runs in the background with a 'Preparing export...' window. The exported files are the same, byte for byte. If an export can't be made, a message says why.

@@ -31,6 +31,33 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+
+        <!-- The map open in the editor: solid blue card with white text, so it stands out among many thumbnails. -->
+        <Style x:Key="MapListBoxItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Foreground" Value="#FF1E1E1E" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Card" Background="Transparent" BorderBrush="Transparent" BorderThickness="2"
+                                CornerRadius="4" Padding="2" SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="#FFE3EAF4" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="#FF1F6FD6" />
+                                <Setter TargetName="Card" Property="BorderBrush" Value="#FF0B3F87" />
+                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="StatusTextStyle" TargetType="TextBox" BasedOn="{StaticResource CopyableTextStyle}">
             <Setter Property="Foreground" Value="#1A7A1A" />
             <Style.Triggers>
@@ -85,7 +112,7 @@
             <Border Grid.Row="2" BorderBrush="#999" BorderThickness="1">
                 <ListBox ItemsSource="{Binding Maps}" SelectedItem="{Binding SelectedMap}"
                          BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         ItemContainerStyle="{StaticResource ThumbnailListBoxItemStyle}">
+                         ItemContainerStyle="{StaticResource MapListBoxItemStyle}">
                     <ListBox.ItemsPanel>
                         <ItemsPanelTemplate>
                             <WrapPanel />
@@ -98,7 +125,18 @@
                                     <Image Source="{Binding Preview}" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" />
                                 </Border>
                                 <TextBlock Text="{Binding Name}" FontSize="9" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
-                                <TextBlock Text="{Binding SizeLabel}" FontSize="8" Foreground="Gray" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding SizeLabel}" FontSize="8" HorizontalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="Gray" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </DataTemplate>
                     </ListBox.ItemTemplate>

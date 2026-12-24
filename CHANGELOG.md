@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.9.0 (2026-12-25)
+
 - Changed: the selected map in the Map Editor's list is a solid blue card with a white name, so it is easy to spot among many maps.
 
 - Changed: a project opens much faster. The Project Tree built every row at once, which took seconds on a project with hundreds of tiles; now it builds only the rows on screen. Source images are read several at a time in the background. Importing a sliced atlas fills the tree faster too.

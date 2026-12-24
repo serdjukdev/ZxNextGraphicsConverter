@@ -2546,8 +2546,12 @@ public partial class MainViewModel : ObservableObject
     /// (called with a plain "always 8KB" selector) and to regenerate the FINAL plan right before
     /// writing, once the user has picked a possibly-different chunk size per row in the dialog.
     /// </summary>
-    public List<FolderExportResult> PreviewExport(Func<string, ExportChunkSize> chunkSizeForRow, Func<string, PixelExportOrder>? pixelOrderForRow = null) =>
-        ExportService.ExportAll(_project, chunkSizeForRow, pixelOrderForRow);
+    public async Task<List<FolderExportResult>> PreviewExportAsync(Func<string, ExportChunkSize> chunkSizeForRow, Func<string, PixelExportOrder>? pixelOrderForRow = null)
+    {
+        List<FolderExportResult> results = [];
+        await RunBusyAsync("Preparing export...", async _ => results = await Task.Run(() => ExportService.ExportAll(_project, chunkSizeForRow, pixelOrderForRow)));
+        return results;
+    }
 
     /// <summary>Every placed object, across every map, with no type assigned — shown as a heads-up banner in the Export dialog. See <see cref="ReferenceIntegrityService.FindUntypedObjects"/>.</summary>
     public List<ReferenceIntegrityService.UntypedObject> GetUntypedObjects() =>
@@ -2556,7 +2560,7 @@ public partial class MainViewModel : ObservableObject
     /// <summary>
     /// Recomputes just ONE export row (by its RowKey) at a newly-picked chunk size — used for the
     /// Export dialog's live per-row preview when the user changes a ComboBox. Deliberately does NOT
-    /// go through <see cref="PreviewExport"/>/<see cref="ExportService.ExportAll"/> (which would
+    /// go through <see cref="PreviewExportAsync"/>/<see cref="ExportService.ExportAll"/> (which would
     /// re-pack every OTHER row too just to read one back out) — for a project with many folders or
     /// a large Layer2 image, that would mean redoing real work (byte packing, or Layer2's
     /// per-pixel hardware reordering) on every single ComboBox change instead of only for the row

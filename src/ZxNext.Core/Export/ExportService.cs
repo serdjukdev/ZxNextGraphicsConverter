@@ -90,6 +90,7 @@ public static class ExportService
         // asm-embedded (IsChunked: false — see FolderExportResult's remarks) as of the 2026-08-23
         // export-format redesign — there is no more project-wide metatile "library" row at all;
         // metatile definitions are exported per-map-per-layer instead (see MapExporter).
+        var tiles = new TileIndexLookup(project.Assets); // once for all maps
         foreach (var map in project.Maps.OrderBy(m => m.SortIndex))
         {
             var (sizeOk, sizeError) = MapExporter.ValidateSize(map);
@@ -99,11 +100,11 @@ public static class ExportService
             // rather than one of its layers (see MapExporter.ExportInfo).
             results.Add(MapExporter.ExportInfo(map));
 
-            var tilemap = MapExporter.ExportTilemapLayer(map, project);
+            var tilemap = MapExporter.ExportTilemapLayer(map, project, tiles);
             results.Add(tilemap.Grid);
             if (tilemap.Metatiles is not null) results.Add(tilemap.Metatiles);
 
-            var eightBpp = MapExporter.ExportTileLayer8Bpp(map, project);
+            var eightBpp = MapExporter.ExportTileLayer8Bpp(map, project, tiles);
             results.Add(eightBpp.Grid);
             if (eightBpp.Metatiles is not null) results.Add(eightBpp.Metatiles);
 

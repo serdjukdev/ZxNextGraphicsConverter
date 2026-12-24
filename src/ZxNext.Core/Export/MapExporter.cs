@@ -52,11 +52,11 @@ public static class MapExporter
     /// <summary><paramref name="Metatiles"/> is nullable for legacy reasons only — every grid layer now always references at least its Kind+GridSize's reserved blank metatile (see ReservedBlankAssetService), so this is never actually null anymore.</summary>
     public record GridLayerExportResult(FolderExportResult Grid, FolderExportResult? Metatiles);
 
-    public static GridLayerExportResult ExportTilemapLayer(MapAsset map, ProjectState project) =>
-        ExportGridLayer(map, MetatileKind.FourBpp, map.TilemapLayer, "tilemap", project);
+    public static GridLayerExportResult ExportTilemapLayer(MapAsset map, ProjectState project, TileIndexLookup? tiles = null) =>
+        ExportGridLayer(map, MetatileKind.FourBpp, map.TilemapLayer, "tilemap", project, tiles ?? new TileIndexLookup(project.Assets));
 
-    public static GridLayerExportResult ExportTileLayer8Bpp(MapAsset map, ProjectState project) =>
-        ExportGridLayer(map, MetatileKind.EightBpp, map.TileLayer8Bpp, "8bpp", project);
+    public static GridLayerExportResult ExportTileLayer8Bpp(MapAsset map, ProjectState project, TileIndexLookup? tiles = null) =>
+        ExportGridLayer(map, MetatileKind.EightBpp, map.TileLayer8Bpp, "8bpp", project, tiles ?? new TileIndexLookup(project.Assets));
 
     /// <summary>
     /// Grid bytes reference metatiles by a LOCAL index (0..N-1, N = how many distinct metatiles this
@@ -67,14 +67,14 @@ public static class MapExporter
     /// project-wide-SortIndex order, purely for determinism — the exact numbering never needs to match
     /// anything outside this one pair of files.
     /// </summary>
-    private static GridLayerExportResult ExportGridLayer(MapAsset map, MetatileKind kind, MapGridLayer layer, string layerSuffix, ProjectState project)
+    private static GridLayerExportResult ExportGridLayer(MapAsset map, MetatileKind kind, MapGridLayer layer, string layerSuffix, ProjectState project, TileIndexLookup tiles)
     {
         // GridSize=1 has no real metatile library to speak of (every metatile is a 1:1 auto-created
         // wrapper around one tile, see ProjectState.MetatileGridSize) — the local-index + separate-table
         // indirection below would be pure overhead, so that case gets its own compact format instead.
         if (map.MetatileGridSize == 1)
         {
-            return ExportGridLayerTileMode(map, kind, layer, layerSuffix, project);
+            return ExportGridLayerTileMode(map, kind, layer, layerSuffix, project, tiles);
         }
 
         // Every cell always references a real metatile now — including a genuinely "empty-looking" one,
@@ -124,7 +124,7 @@ public static class MapExporter
         }
 
         var metatilesRowKey = ExportFileNaming.MetatilesRowKey(map.Name, layerSuffix);
-        var metatilesAsm = GenerateMetatilesAsm(metatilesRowKey, kind, map.MetatileGridSize, orderedMetatiles, project.Assets);
+        var metatilesAsm = GenerateMetatilesAsm(metatilesRowKey, kind, map.MetatileGridSize, orderedMetatiles, tiles);
         var metatilesResult = new FolderExportResult(metatilesRowKey, $"map/{map.Name}", [], [],
             metatilesAsm, $"{SanitizeFileName(metatilesRowKey)}.asm", null, IsChunked: false,
             ExportSubdirHint: tileCategoryName);
@@ -142,10 +142,10 @@ public static class MapExporter
     /// is produced (<see cref="GridLayerExportResult.Metatiles"/> is null) — <see cref="Export.ExportService"/>
     /// already skips adding a null one.
     /// </summary>
-    private static GridLayerExportResult ExportGridLayerTileMode(MapAsset map, MetatileKind kind, MapGridLayer layer, string layerSuffix, ProjectState project)
+    private static GridLayerExportResult ExportGridLayerTileMode(MapAsset map, MetatileKind kind, MapGridLayer layer, string layerSuffix, ProjectState project, TileIndexLookup tiles)
     {
         var tileCategory = kind == MetatileKind.FourBpp ? AssetCategory.Tile4Bpp : AssetCategory.Tile8Bpp;
-        if (AssetExportIndexer.PlacementExceedsExportableCap(tileCategory, project.Assets))
+        if (tiles.ExceedsCap(tileCategory))
         {
             throw new InvalidOperationException(
                 $"{tileCategory} has more than {AssetExportIndexer.MaxAssetsPerCategory} placeable (root-folder) assets — reduce it below " +
@@ -153,10 +153,8 @@ public static class MapExporter
         }
 
         var metatilesBySortIndex = project.Metatiles.Where(m => m.Kind == kind).ToDictionary(m => m.SortIndex);
-        var assetsById = project.Assets.ToDictionary(a => a.Id);
         var bytesPerCell = kind == MetatileKind.FourBpp ? 2 : 1;
         var gridBytes = new byte[layer.MetatileIndices.Length * bytesPerCell];
-        var ulaOverTilemap = AppSettingsStore.Load().UlaOverTilemapAttributeBit ?? false;
 
         for (var i = 0; i < layer.MetatileIndices.Length; i++)
         {
@@ -167,14 +165,11 @@ public static class MapExporter
             }
 
             var tileAssetId = metatile.Cells[0].TileAssetId;
-            if (!assetsById.TryGetValue(tileAssetId, out var tileAsset))
+            if (!tiles.TryGet(tileAssetId, out var tileAsset, out var tileIndex))
             {
                 throw new InvalidOperationException($"Map '{map.Name}' ({layerSuffix} layer) cell {i} references a tile that no longer exists.");
             }
 
-            var tileIndex = (byte)(AssetExportIndexer.IsSubfolderAsset(tileAsset)
-                ? AssetExportIndexer.SubfolderLocalIndexOf(tileAsset, project.Assets)
-                : AssetExportIndexer.PlacementIndexOf(tileAsset, project.Assets));
             gridBytes[i * bytesPerCell] = tileIndex;
 
             if (kind == MetatileKind.FourBpp)
@@ -185,7 +180,7 @@ public static class MapExporter
                 {
                     throw new InvalidOperationException($"Map '{map.Name}' ({layerSuffix} layer) cell {i}: palette slot override {paletteSlot} is out of the valid 0-15 range.");
                 }
-                gridBytes[i * bytesPerCell + 1] = CellAttributePacking.PackHardwareAttributeByte(paletteSlot, mirrorX, mirrorY, rotate, ulaOverTilemap);
+                gridBytes[i * bytesPerCell + 1] = CellAttributePacking.PackHardwareAttributeByte(paletteSlot, mirrorX, mirrorY, rotate, tiles.UlaOverTilemap);
             }
         }
 
@@ -721,16 +716,15 @@ public static class MapExporter
     }
 
     /// <summary>Throws (like BinaryChunker's own hard-invariant checks) if a metatile can't be serialized — see <see cref="MetatileSerializer"/> — since that should never happen once the App layer surfaces the same validation earlier (e.g. the &gt;256-assets-per-category cap), matching this codebase's existing style for "should never happen, but if it does, fail loudly" export invariants.</summary>
-    private static string GenerateMetatilesAsm(string rowKey, MetatileKind kind, int gridSize, IReadOnlyList<Metatile> orderedMetatiles, IReadOnlyList<GraphicsAsset> projectAssets)
+    private static string GenerateMetatilesAsm(string rowKey, MetatileKind kind, int gridSize, IReadOnlyList<Metatile> orderedMetatiles, TileIndexLookup tiles)
     {
         var bytesPerCell = kind == MetatileKind.FourBpp ? 2 : 1;
         var recordSize = gridSize * gridSize * bytesPerCell;
-        var ulaOverTilemap = AppSettingsStore.Load().UlaOverTilemapAttributeBit ?? false;
 
         var sb = new StringBuilder();
         sb.Append("; ").Append(rowKey).Append(" -- metatile definitions used by this map's ").Append(kind == MetatileKind.FourBpp ? "Tilemap" : "8bpp Tile").Append(" layer\n");
         sb.Append("; ").Append(gridSize).Append('x').Append(gridSize).Append(" tiles/metatile, ").Append(bytesPerCell).Append(" byte(s)/tile (")
-            .Append(kind == MetatileKind.FourBpp ? AttributeByteComment(ulaOverTilemap) : "tile index only, no attribute")
+            .Append(kind == MetatileKind.FourBpp ? AttributeByteComment(tiles.UlaOverTilemap) : "tile index only, no attribute")
             .Append(")\n");
         sb.Append("; the grid file's index byte is LOCAL to this table (0..N-1 here), not this metatile's project-wide order\n");
         sb.Append("; each metatile's record also carries its own address label: <name> (a `_2`/`_3` suffix only if two metatiles sanitize to the same name)\n");
@@ -749,7 +743,7 @@ public static class MapExporter
         for (var i = 0; i < orderedMetatiles.Count; i++)
         {
             var metatile = orderedMetatiles[i];
-            var serialized = MetatileSerializer.Serialize(metatile, projectAssets);
+            var serialized = MetatileSerializer.Serialize(metatile, tiles);
             if (!serialized.Success)
             {
                 throw new InvalidOperationException(serialized.Error);

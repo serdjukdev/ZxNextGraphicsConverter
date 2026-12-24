@@ -76,7 +76,7 @@ public partial class ExportFolderRowViewModel : ObservableObject
     private bool isIncluded = true;
 
     public ExportFolderRowViewModel(string rowKey, string folderPath, int assetCount, int chunkCount, int dataBytes, bool isChunkConfigurable, bool isPixelOrderConfigurable,
-        Func<string, ExportChunkSize, (int ChunkCount, int DataBytes)> recompute)
+        Func<string, ExportChunkSize, (int ChunkCount, int DataBytes)> recompute, AppSettings settings)
     {
         RowKey = rowKey;
         FolderPath = folderPath;
@@ -85,7 +85,6 @@ public partial class ExportFolderRowViewModel : ObservableObject
         this.dataBytes = dataBytes;
         IsChunkConfigurable = isChunkConfigurable;
         IsPixelOrderConfigurable = isPixelOrderConfigurable;
-        var settings = AppSettingsStore.Load();
         selectedChunkSize = settings.DefaultExportChunkSize ?? ExportChunkSize.EightKb;
         // Only Tile8Bpp rows expose the choice; leaving a fixed-row-major row's field at the settings
         // default would be invisible but confusing if this VM is ever read for a non-configurable row.
@@ -149,6 +148,7 @@ public partial class ExportViewModel : ObservableObject
         foreach (var o in untypedObjects ?? [])
             UntypedObjectWarnings.Add($"{o.MapName}: {o.SpriteName} at ({o.X}, {o.Y})");
 
+        var settings = AppSettingsStore.Load(); // one read for all rows
         foreach (var r in results)
         {
             var row = new ExportFolderRowViewModel(
@@ -159,7 +159,7 @@ public partial class ExportViewModel : ObservableObject
                 r.Chunks.Sum(c => c.Data.Length),
                 r.IsChunked,
                 r.IsPixelOrderConfigurable,
-                recompute);
+                recompute, settings);
             row.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ExportFolderRowViewModel.IsIncluded)) OnPropertyChanged(nameof(CanExport));

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Changed: the Export window opens much faster on a project with many maps, and pressing Export no longer repeats the long wait: tile numbers are worked out once per export instead of for every metatile cell of every map. The preparation runs in the background with a 'Preparing export...' window. The exported files are the same, byte for byte. If an export can't be made, a message says why.
+
 - Added: 'Replace image...' on a Source Images row's right-click menu puts another file in the place of that picture. Every tile, sprite and Layer2 image made from it is updated, cut from the same positions, with its own dither and stretch; names, export indices and maps stay as they are. If the new picture has a different size, a warning shows both sizes and asks first; if it is too small for a region an asset was cut from, nothing is changed. The row takes the new file's name, and 'Reload from disk' then reads the new file. Not undoable.
 
 - Fixed: 'Reload from disk' froze the app for a long time on a picture with many tiles. It now runs in the background with a progress window, and does much less repeated work.

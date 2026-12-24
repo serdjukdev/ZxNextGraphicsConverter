@@ -15,12 +15,15 @@ public record MetatileSerializeResult(bool Success, byte[]? Data, string? Error)
 /// </summary>
 public static class MetatileSerializer
 {
-    public static MetatileSerializeResult Serialize(Metatile metatile, IReadOnlyList<GraphicsAsset> projectAssets)
+    public static MetatileSerializeResult Serialize(Metatile metatile, IReadOnlyList<GraphicsAsset> projectAssets) =>
+        Serialize(metatile, new TileIndexLookup(projectAssets));
+
+    /// <summary>Same, with the tile numbers already computed: for a caller that packs many metatiles.</summary>
+    public static MetatileSerializeResult Serialize(Metatile metatile, TileIndexLookup tiles)
     {
-        var ulaOverTilemap = AppSettingsStore.Load().UlaOverTilemapAttributeBit ?? false;
         var tileCategory = metatile.Kind == MetatileKind.FourBpp ? AssetCategory.Tile4Bpp : AssetCategory.Tile8Bpp;
 
-        if (AssetExportIndexer.PlacementExceedsExportableCap(tileCategory, projectAssets))
+        if (tiles.ExceedsCap(tileCategory))
         {
             return new MetatileSerializeResult(false, null,
                 $"{tileCategory} has more than {AssetExportIndexer.MaxAssetsPerCategory} assets — reduce it below " +
@@ -33,16 +36,11 @@ public static class MetatileSerializer
         for (var i = 0; i < metatile.Cells.Count; i++)
         {
             var cell = metatile.Cells[i];
-            var tileAsset = projectAssets.FirstOrDefault(a => a.Id == cell.TileAssetId);
-            if (tileAsset is null)
+            if (!tiles.TryGet(cell.TileAssetId, out var tileAsset, out var tileIndex))
             {
                 return new MetatileSerializeResult(false, null,
                     $"Metatile '{metatile.Name}' cell {i} references a tile that no longer exists.");
             }
-
-            var tileIndex = (byte)(AssetExportIndexer.IsSubfolderAsset(tileAsset)
-                ? AssetExportIndexer.SubfolderLocalIndexOf(tileAsset, projectAssets)
-                : AssetExportIndexer.PlacementIndexOf(tileAsset, projectAssets));
 
             if (metatile.Kind == MetatileKind.FourBpp)
             {
@@ -57,7 +55,7 @@ public static class MetatileSerializer
                         $"Metatile '{metatile.Name}' cell {i}: palette slot override {paletteSlot} is out of the valid 0-15 range.");
                 }
 
-                var attribute = CellAttributePacking.PackHardwareAttributeByte(paletteSlot, cell.MirrorX, cell.MirrorY, cell.Rotate, ulaOverTilemap);
+                var attribute = CellAttributePacking.PackHardwareAttributeByte(paletteSlot, cell.MirrorX, cell.MirrorY, cell.Rotate, tiles.UlaOverTilemap);
                 data[i * 2] = tileIndex;
                 data[i * 2 + 1] = attribute;
             }

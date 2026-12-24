@@ -521,9 +521,23 @@ public partial class MainWindow : Window
         AppSettingsStore.Save(settings);
     }
 
+    /// <summary>Out: the export plan, computed behind the busy window; null after showing why it can't be made.</summary>
+    private async Task<List<FolderExportResult>?> PrepareExportAsync(Func<string, ExportChunkSize> chunkSizeForRow, Func<string, PixelExportOrder>? pixelOrderForRow = null)
+    {
+        try
+        {
+            return await _viewModel.PreviewExportAsync(chunkSizeForRow, pixelOrderForRow);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Export failed: {ex.Message}", "Export for Next", MessageBoxButton.OK, MessageBoxImage.Error);
+            return null;
+        }
+    }
+
     private async void Export_OnClick(object sender, RoutedEventArgs e)
     {
-        var initialResults = _viewModel.PreviewExport(_ => ExportChunkSize.EightKb);
+        if (await PrepareExportAsync(_ => ExportChunkSize.EightKb) is not { } initialResults) return;
         if (initialResults.Count == 0)
         {
             MessageBox.Show(
@@ -543,7 +557,8 @@ public partial class MainWindow : Window
         // the dialog only ever showed a live preview per-row, never mutated initialResults itself —
         // then drop whichever rows the user unchecked (CanExport already guarantees at least one stays).
         var includedRowKeys = new HashSet<string>(vm.IncludedRowKeys);
-        var results = _viewModel.PreviewExport(vm.ChunkSizeForRow, vm.PixelOrderForRow)
+        if (await PrepareExportAsync(vm.ChunkSizeForRow, vm.PixelOrderForRow) is not { } plan) return;
+        var results = plan
             .Where(r => includedRowKeys.Contains(r.RowKey))
             .ToList();
 
